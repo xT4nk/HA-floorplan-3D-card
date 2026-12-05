@@ -205,7 +205,11 @@ export class FloorplanScene {
     this._unbind && this._unbind();
     for (const d of this._disposables) d.dispose && d.dispose();
     for (const g of this._ghosts.values()) g.dispose();
+    if (this.sun && this.sun.shadow && this.sun.shadow.map) this.sun.shadow.map.dispose();
     this.renderer.dispose();
+    // the browser keeps few WebGL contexts (about 16): give this one back now, not at garbage collection,
+    // or editing the card's YAML a few times loses the 3D view
+    if (this.renderer.forceContextLoss) this.renderer.forceContextLoss();
   }
 
   // ------------------------------------------------------------ build

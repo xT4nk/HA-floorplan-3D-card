@@ -23,3 +23,12 @@ test('open window while another room is in focus: the amber glass comes back wit
   assert.equal(g.userData._mat, S.glassOpenMat);                                // restored by the overview
   assert.equal(g.material.name, 'open:ghost');                                  // still a ghost meanwhile
 });
+
+test('dispose gives the WebGL context back at once', () => {
+  const done = [];
+  const S = { setActive() {}, _disposables: [], _ghosts: new Map(),
+    sun: { shadow: { map: { dispose: () => done.push('shadow') } } },
+    renderer: { dispose: () => done.push('renderer'), forceContextLoss: () => done.push('context') } };
+  P.dispose.call(S);
+  assert.deepEqual(done, ['shadow', 'renderer', 'context']);
+});

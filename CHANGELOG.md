@@ -16,6 +16,8 @@ Fixed
   out of the room panel, the room glow and the warnings until the page was reloaded.
 - A drag taken away by the system (a scroll or a gesture of the browser) left the brightness bar, the shutter
   or the colour wheel stuck, still sending commands when the mouse moved.
+- The WebGL context of the 3D view is released when the card is rebuilt (every change of its YAML): browsers
+  keep only a few, and after many edits the 3D view could stop showing.
 
 ## 0.4.0
 New
