@@ -129,8 +129,6 @@ export const DEVICE_CSS = `
   .vwarn div{background:rgba(255,107,107,.14);border:1px solid rgba(255,107,107,.3);color:#ffb4b4;
     border-radius:10px;padding:8px 12px;font-size:12.5px}
   @media (max-width:640px){ .cpc{width:330px} .cvs,.cshut{height:220px} }
-    box-shadow:0 0 14px rgba(127,184,232,.35)}
-    box-shadow:0 0 14px rgba(255,130,100,.4)}
   .cpwarn{margin:10px 18px 0;width:auto}
   .cbig small{text-transform:uppercase}
 

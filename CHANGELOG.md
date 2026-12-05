@@ -18,6 +18,7 @@ Fixed
   or the colour wheel stuck, still sending commands when the mouse moved.
 - The WebGL context of the 3D view is released when the card is rebuilt (every change of its YAML): browsers
   keep only a few, and after many edits the 3D view could stop showing.
+- Two stray CSS lines dropped the margin of the warnings in the popups.
 
 ## 0.4.0
 New

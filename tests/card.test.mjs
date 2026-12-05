@@ -554,3 +554,17 @@ test('a drag taken away by the system: no command, no listeners left, the bar ba
   window.__fire('pointermove', { clientX: 20, clientY: 10, preventDefault() {} });
   assert.equal(h.calls.length, 0);
 });
+
+test('DEVICE_CSS: every rule is closed (no stray declarations that swallow the next rule)', async () => {
+  const { DEVICE_CSS } = await import('../dist/floorplan-devices.js');
+  const css = DEVICE_CSS.replace(/\/\*[\s\S]*?\*\//g, '');
+  let depth = 0;
+  for (const line of css.split('\n')) {
+    const t = line.trim();
+    if (depth === 0 && t && !t.startsWith('@') && !t.includes('{'))
+      assert.fail(`declaration outside any rule: "${t}"`);
+    for (const ch of t) depth += ch === '{' ? 1 : ch === '}' ? -1 : 0;
+    assert.ok(depth >= 0, `too many "}" at: ${t}`);
+  }
+  assert.equal(depth, 0);
+});
