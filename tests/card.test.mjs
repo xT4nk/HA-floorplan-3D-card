@@ -610,3 +610,13 @@ test('a new config closes the open device popup', () => {
   assert.ok(!pop.classList.contains('show'));
   assert.equal(el._dtPopup, null);
 });
+
+test('climate swing: "horizontal" is not taken for "on"', () => {
+  const el = mount();
+  const h = climateHass();
+  h.states['climate.ac'].attributes.swing_modes = ['off', 'horizontal', 'vertical', 'both'];
+  el.hass = h;
+  el.openDevicePopup('climate.ac');
+  el.shadowRoot.querySelector('#fpPop [data-a=swing]').onclick();
+  assert.deepEqual(h.calls.pop(), ['climate', 'set_swing_mode', { entity_id: 'climate.ac', swing_mode: 'both' }]);
+});

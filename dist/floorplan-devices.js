@@ -980,8 +980,11 @@ export const DeviceTiles = Base => class extends Base {
     if (fup) fup.onclick = () => fanStep(+1);
     const swingBtn = q('[data-a=swing]');
     if (swingBtn) swingBtn.onclick = () => {
-      const onv = swingModes.find(x => /on|both|vertical/i.test(x)) || swingModes[swingModes.length - 1];
-      const offv = swingModes.find(x => /off/i.test(x)) || swingModes[0];
+      // whole words: "horizontal" contains "on" and must not win over "on" / "both" / "vertical"
+      const is = (x, w) => String(x).toLowerCase() === w;
+      const onv = ['on', 'both', 'vertical', 'horizontal'].map(w => swingModes.find(x => is(x, w))).find(Boolean)
+        || swingModes.find(x => !is(x, 'off')) || swingModes[swingModes.length - 1];
+      const offv = swingModes.find(x => is(x, 'off')) || swingModes[0];
       const next = this._dtSt(id).attributes.swing_mode === onv ? offv : onv;
       this._dtCmd('climate', 'set_swing_mode', { entity_id: id, swing_mode: next }, { attributes: { swing_mode: next } });
     };
