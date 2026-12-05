@@ -108,7 +108,7 @@ How walls are made: every room edge becomes a wall; where two rooms touch, the s
 | `type` | `door` (default), `window`, `opening` (a gap with no door, e.g. open kitchen) |
 | `at` + `width` **or** `from` + `to` | Centre point on the wall and width, or the two ends |
 | `sill` | Windows only: height of the sill on the `wall_height` scale; `0` for a French window |
-| `cover` | Cover entity: roller shutter drawn outside, follows `current_position`; tap = more-info |
+| `cover` | Cover entity: roller shutter drawn outside, follows `current_position`; tap = the cover's popup (more-info with `tiles: native`) |
 | `contact` | Binary sensor: glass turns amber when open |
 | `shutter: false` | Hide the roller shutter of a window that has a cover |
 | `name` | Label used by extensions |
