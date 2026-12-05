@@ -8,8 +8,9 @@ Describe the rooms and where the doors and windows are; the walls are built for 
 - **Tap a room**: the camera flies in, the other rooms fade out, and a side panel shows that room's Home
   Assistant **area**: temperature, humidity and motion as chips, the rest as native tile cards grouped in
   sections (Lights, Covers, Climate…), with one switch for all the lights of the room.
-- **Tiles and popups of its own** for lights and covers: brightness bar, colour and colour temperature,
-  shutter drawn in the popup and dragged to a position, warnings for low battery or unavailable devices.
+- **Tiles and popups of its own** for lights, covers, climate and switches: brightness bar, colour and colour
+  temperature, shutter drawn in the popup and dragged to a position, a dial for the target temperature with
+  modes, fan, swing and filter hours, warnings for low battery or unavailable devices.
   The tile answers the tap at once, even when the device reports back late. Other domains use Home Assistant's
   tile cards (more coming).
 - **Tap a window**: the popup of its cover (or more-info of its contact sensor).
@@ -23,6 +24,7 @@ Describe the rooms and where the doors and windows are; the walls are built for 
 ![Room](docs/screenshot-room.png)
 ![Light popup](docs/screenshot-light.png)
 ![Shutter popup](docs/screenshot-cover.png)
+![Climate popup](docs/screenshot-climate.png)
 
 ## Installation
 **HACS** (custom repository): HACS → ⋮ → *Custom repositories* → this repository's URL, type *Dashboard* →

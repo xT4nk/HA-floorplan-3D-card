@@ -1,4 +1,4 @@
-/* Floorplan 3D Card — device tiles and popups (lights and covers in 0.4.0).
+/* Floorplan 3D Card — device tiles and popups: lights, covers (0.4.0), climate, switches (0.4.1).
  *
  * A mixin, so any card can have them: `class MyCard extends DeviceTiles(HTMLElement)`. The host gives
  * `this._hass`, a shadow root with an element `#fpPop` for the popups, and calls `_dtHass()` from its
@@ -18,6 +18,12 @@ export const DEVICE_TEXT = {
   open: 'Open', close: 'Close',
   more_info: 'Settings', close_popup: 'Close', toggle: 'Turn on or off',
   unavailable: 'Unavailable', battery_low: 'Battery low', battery_low_pct: 'Battery low ({pct}%)', problem: 'Problem',
+  // climate: hvac_<mode> = the mode's name (null = Home Assistant's)
+  hvac_off: null, hvac_auto: null, hvac_cool: null, hvac_heat: null, hvac_heat_cool: null, hvac_dry: null, hvac_fan_only: null,
+  target_tile: 'target:', target: 'TARGET', target_temp: 'Target temperature', now_temp: 'now {t}°',
+  fan: 'Fan', swing: 'Swing', filter: 'Filter',
+  // switch
+  switch_on: null, switch_off: null, tap_to_turn_off: 'Tap to turn off', tap_to_turn_on: 'Tap to turn on',
 };
 
 export const DEVICE_CSS = `
@@ -127,9 +133,93 @@ export const DEVICE_CSS = `
     box-shadow:0 0 14px rgba(255,130,100,.4)}
   .cpwarn{margin:10px 18px 0;width:auto}
   .cbig small{text-transform:uppercase}
+
+  .ct.cool.on .cic{background:radial-gradient(circle at 36% 30%,rgba(170,215,255,.5),rgba(127,184,232,.2));
+    box-shadow:0 0 14px rgba(127,184,232,.35)}
+  .ct.cool.on .cic ha-icon{color:#8cc4f0}
+  .ct.heat.on .cic{background:radial-gradient(circle at 36% 30%,rgba(255,170,140,.5),rgba(255,120,90,.2));
+    box-shadow:0 0 14px rgba(255,130,100,.4)}
+  .ct.heat.on .cic ha-icon{color:#ff9374}
+  .ct.cool.on .cstt{color:#8cc4f0}
+  .ct.heat.on .cstt{color:#ff9374}
+  .ct .cb3{flex:none}
+  .ct .cb3 button{flex:none;width:46px}
+  .ct .pill{display:inline-flex;align-items:center;gap:5px;font-size:11px;color:var(--fp-txt);
+    background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.08);border-radius:999px;padding:3px 9px;flex:none}
+  .ct .pill ha-icon{--mdc-icon-size:13px;color:var(--fp-dim)}
+  .ct .cclim{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:10px}
+  .ct .ctgt{font-size:12px;color:var(--fp-dim);display:flex;align-items:baseline;gap:5px}
+  .ct .ctgt b{font-size:22px;font-weight:680;color:var(--fp-txt);letter-spacing:-.01em}
+  .ct .ctog{position:relative;width:40px;height:22px;flex:none;cursor:pointer}
+  .ct .ctog .kn{position:absolute;inset:0;background:#3a4350;border-radius:999px;transition:background .2s}
+  .ct .ctog .kn::after{content:'';position:absolute;top:3px;left:3px;width:16px;height:16px;
+    border-radius:50%;background:#cfd6de;transition:transform .2s}
+  .ct.on .ctog .kn{background:var(--fp-accent)}
+  .ct.on .ctog .kn::after{transform:translateX(18px)}
+  .cseg.azure button.act{background:linear-gradient(180deg,rgba(170,215,255,.36),rgba(127,184,232,.24));color:#eaf6ff}
+  .cdial{width:222px;height:222px;border-radius:50%;position:relative;display:flex;align-items:center;
+    justify-content:center}
+  .cdial::before{content:'';position:absolute;inset:14px;border-radius:50%;
+    background:linear-gradient(165deg,rgba(34,44,56,.95),rgba(16,22,30,.97))}
+  .cdial .kw{position:absolute;inset:0}
+  .cdial .kw .kn{position:absolute;top:6px;left:50%;transform:translateX(-50%);width:12px;height:12px;
+    border-radius:50%;background:#fff;box-shadow:0 0 8px rgba(255,255,255,.6)}
+  .cdial .c{position:relative;text-align:center}
+  .cdial .c b{font-size:44px;font-weight:710;letter-spacing:-.02em}
+  .cdial .c .lab{font-size:12px;letter-spacing:.08em;text-transform:uppercase;margin-top:2px}
+  .cdial .c .now{font-size:11.5px;color:var(--fp-dim);margin-top:8px}
+  .cstep{display:flex;align-items:center;gap:14px}
+  .cstep button{width:48px;height:48px;border-radius:50%;border:1px solid rgba(255,255,255,.1);
+    background:rgba(255,255,255,.08);color:#fff;cursor:pointer;display:flex;align-items:center;justify-content:center}
+  .cstep button ha-icon{--mdc-icon-size:22px}
+  .cstep span{color:var(--fp-dim);font-size:12px;letter-spacing:.06em}
+  .cdial.tk{background:none}
+  .cdial.tk::before{inset:26px}
+  .cdial.tk{touch-action:none;cursor:grab}
+  .cdial.tk:active{cursor:grabbing}
+  .cdial.tk:focus-visible{outline:2px solid var(--fp-accent);outline-offset:4px}
+  .cdial .tks{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+  .cdial.tk .kw{transition:transform .12s ease-out}
+  .cdial.tk .kw .kn{width:14px;height:14px}
+  .crow{display:flex;gap:10px;width:100%}
+  .fanctl{flex:1;display:flex;align-items:center;gap:4px;background:rgba(255,255,255,.06);
+    border:1px solid rgba(255,255,255,.08);border-radius:14px;padding:5px}
+  .fanctl button{width:38px;height:38px;border:none;border-radius:10px;background:transparent;
+    color:var(--fp-txt);cursor:pointer;display:flex;align-items:center;justify-content:center}
+  .fanctl button ha-icon{--mdc-icon-size:18px}
+  .fanctl button:disabled{color:#5a6470;cursor:default}
+  .fanctl .fv{flex:1;text-align:center}
+  .fanctl .fv b{font-size:15px;font-weight:650;display:block;line-height:1.1;text-transform:capitalize}
+  .fanctl .fv span{font-size:9.5px;color:var(--fp-dim);letter-spacing:.05em;text-transform:uppercase;display:block;margin-top:2px}
+  .swingb{flex:0 0 96px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.08);
+    border-radius:14px;color:var(--fp-txt);font-size:14px;font-weight:650;cursor:pointer}
+  .swingb.act{background:rgba(127,184,232,.18);border-color:rgba(127,184,232,.3)}
+  .cfil{width:100%;display:flex;flex-direction:column;gap:7px;padding-top:2px}
+  .cfil .r{display:flex;align-items:center;gap:9px}
+  .cfil .r ha-icon{--mdc-icon-size:18px;flex:none}
+  .cfil .r span{font-size:13px;color:var(--fp-dim);flex:1;text-align:left}
+  .cfil .r b{font-size:14px;font-weight:650}
+  .cfil .ln{height:4px;border-radius:3px;background:rgba(255,255,255,.09);overflow:hidden}
+  .cfil .ln i{display:block;height:100%;border-radius:3px;transition:width .2s,background .2s}
+  .bigtog{width:84px;height:84px;border-radius:50%;border:1px solid rgba(255,255,255,.12);
+    background:rgba(255,255,255,.06);color:var(--fp-dim);cursor:pointer;display:flex;align-items:center;justify-content:center}
+  .bigtog ha-icon{--mdc-icon-size:38px}
+  .bigtog.act{background:linear-gradient(180deg,rgba(255,205,145,.4),rgba(255,179,92,.26));color:#fff;
+    box-shadow:0 0 22px rgba(255,179,92,.4)}
 `;
 
 const COLOR_MODES = ['hs', 'rgb', 'rgbw', 'rgbww', 'xy'];
+// climate: colours and icons of the modes, and their order in the popup
+const HVAC = {
+  cool: { col: ['#7fb8e8', '#aed6f5'], icon: 'mdi:snowflake' }, heat: { col: ['#ff8a6b', '#ffb59d'], icon: 'mdi:fire' },
+  heat_cool: { col: ['#ff8a6b', '#ffb59d'], icon: 'mdi:sun-snowflake' }, auto: { col: ['#7fb8e8', '#aed6f5'], icon: 'mdi:thermostat-auto' },
+  dry: { col: ['#7fd29a', '#aee7c2'], icon: 'mdi:water-percent' }, fan_only: { col: ['#7fd29a', '#aee7c2'], icon: 'mdi:fan' },
+  off: { col: ['#5a6470', '#79828d'], icon: 'mdi:power' },
+};
+const HVAC_ORDER = ['off', 'auto', 'cool', 'dry', 'fan_only', 'heat_cool', 'heat'];
+const LAST_MODE = 'floorplan-3d-card:climate:';   // localStorage: the mode to turn a climate back on in
+// filter hours (a sensor of the same device with "filter" in its id and unit h): bar scale and thresholds
+const FILTER = { max: 500, warn: 150, crit: 50 };
 
 export const DeviceTiles = Base => class extends Base {
   // ------------------------------------------------------------ HOOKS
@@ -143,7 +233,7 @@ export const DeviceTiles = Base => class extends Base {
   deviceGroup(id) { return null; }   // eslint-disable-line no-unused-vars
 
   // ------------------------------------------------------------ public
-  /** A tile for an entity (light, cover), or null when the domain has none. Returns an element with
+  /** A tile for an entity (light, cover, climate, switch), or null when the domain has none. Returns an element with
    *  a `hass` setter; the host pushes every hass update to it. */
   createDeviceTile(id) {
     const dom = id.split('.')[0];
@@ -154,12 +244,14 @@ export const DeviceTiles = Base => class extends Base {
       if (!ids.length) return null;
       t = this._dtLightTile({ ids, rep: ids[0], name: g && g.name, icon: g && g.icon });
     } else if (dom === 'cover') t = this._dtCoverTile(id);
+    else if (dom === 'climate') t = this._dtClimateTile(id);
+    else if (dom === 'switch') t = this._dtSwitchTile(id);
     if (!t) return null;
     Object.defineProperty(t.cell, 'hass', { configurable: true, set: () => t.update() });
     return t.cell;
   }
 
-  /** Opens the popup of an entity (light, cover); other domains, and plain on/off lights, get more-info. */
+  /** Opens the popup of an entity (light, cover, climate, switch); other domains, and plain on/off lights, get more-info. */
   openDevicePopup(id) {
     const h = this._hass, dom = id.split('.')[0];
     if (!h || !h.states[id]) { this._dtMoreInfo(id); return; }
@@ -173,8 +265,9 @@ export const DeviceTiles = Base => class extends Base {
         return;
       }
       this._dtShowPopup(target.rep, card => this._dtLightPopup(target, card), () => this._dtWarnFor(target.ids));
-    } else if (dom === 'cover') {
-      this._dtShowPopup(id, card => this._dtCoverPopup(id, card), () => this._dtWarnFor([id]));
+    } else if (dom === 'cover' || dom === 'climate' || dom === 'switch') {
+      const build = { cover: this._dtCoverPopup, climate: this._dtClimatePopup, switch: this._dtSwitchPopup }[dom];
+      this._dtShowPopup(id, card => build.call(this, id, card), () => this._dtWarnFor([id]));
     } else this._dtMoreInfo(id);
   }
 
@@ -652,6 +745,302 @@ export const DeviceTiles = Base => class extends Base {
         : st.state === 'closing' ? this._dtLabel('cover_closing', st)
           : this._dtLabel(p <= 1 ? 'cover_closed' : 'cover_open', { ...st, state: p <= 1 ? 'closed' : 'open' });
       if (!shut._drag) slats.style.height = (100 - p) + '%';
+    };
+  }
+  // ------------------------------------------------------------ climate
+  _dtHvac(st, mode) {
+    const m = HVAC[mode] || HVAC.off;
+    return { label: this._dtLabel('hvac_' + mode, { ...st, state: mode }), col: m.col, icon: HVAC[mode] ? m.icon : 'mdi:thermostat' };
+  }
+  /** Last mode other than off: in memory and in localStorage (survives a reload), so the power button turns
+   *  the climate back on in the mode it was turned off from. */
+  _dtLastMode(id, mode) {
+    this._dtModes = this._dtModes || {};
+    if (mode === undefined) {
+      if (this._dtModes[id]) return this._dtModes[id];
+      try { return localStorage.getItem(LAST_MODE + id) || null; } catch (e) { return null; }
+    }
+    if (this._dtModes[id] === mode) return mode;              // unchanged: no storage write on every update
+    this._dtModes[id] = mode;
+    try { localStorage.setItem(LAST_MODE + id, mode); } catch (e) { /* private mode */ }
+    return mode;
+  }
+  /** Whole degrees, inside the climate's range; optimistic. */
+  _dtClimTo(id, t) {
+    const a = this._dtSt(id).attributes, min = a.min_temp ?? 16, max = a.max_temp ?? 30;
+    t = Math.max(min, Math.min(max, Math.round(t)));
+    this._dtCmd('climate', 'set_temperature', { entity_id: id, temperature: t }, { attributes: { temperature: t } });
+  }
+  _dtClimStep(id, d) {
+    const a = this._dtSt(id).attributes;
+    this._dtClimTo(id, Math.round(a.temperature ?? a.current_temperature ?? 22) + d);
+  }
+  _dtClimPower(id) {
+    const st = this._dtSt(id);
+    if (st.state !== 'off') { this._dtCmd('climate', 'set_hvac_mode', { entity_id: id, hvac_mode: 'off' }, { state: 'off' }); return; }
+    const last = this._dtLastMode(id);
+    if (last && last !== 'off') this._dtCmd('climate', 'set_hvac_mode', { entity_id: id, hvac_mode: last }, { state: last });
+    else {
+      const mode = (st.attributes.hvac_modes || []).find(m => m !== 'off') || 'auto';
+      this._dtCmd('climate', 'turn_on', { entity_id: id }, { state: mode });
+    }
+  }
+  /** Filter hours sensor on the climate's device (an id with "filter", unit h), cached. */
+  _dtFilterFor(id) {
+    const h = this._hass;
+    if (!h || !h.entities) return null;
+    this._dtFilt = this._dtFilt || {};
+    if (this._dtFilt[id] !== undefined) return this._dtFilt[id];
+    const e = h.entities[id];
+    let found = null;
+    if (e && e.device_id) {
+      for (const eid in h.entities) {
+        if (!eid.startsWith('sensor.') || !/filter/i.test(eid)) continue;
+        const x = h.entities[eid];
+        if (!x || x.device_id !== e.device_id) continue;
+        const st = h.states[eid];
+        if (st && st.attributes.unit_of_measurement === 'h') { found = eid; break; }
+      }
+    }
+    this._dtFilt[id] = found;
+    return found;
+  }
+
+  _dtClimateTile(id) {
+    const cell = document.createElement('div');
+    cell.className = 'wide';
+    const el = document.createElement('div');
+    el.className = 'ct climate';
+    el.innerHTML = `<div class="ctr">
+        <div class="cic"><ha-icon icon="mdi:air-conditioner"></ha-icon></div>
+        <div class="cmeta"><div class="cnm"></div><div class="cstt"></div></div>
+        <span class="pill" hidden><ha-icon icon="mdi:thermometer"></ha-icon><span class="pv"></span></span>
+        <ha-icon class="alert" icon="mdi:alert" hidden></ha-icon>
+      </div>
+      <div class="cclim">
+        <div class="ctgt"><span class="tl"></span> <b></b></div>
+        <div class="cb cb3">
+          <button data-a="dn"><ha-icon icon="mdi:minus"></ha-icon></button>
+          <button data-a="pw"><ha-icon icon="mdi:power"></ha-icon></button>
+          <button data-a="up"><ha-icon icon="mdi:plus"></ha-icon></button>
+        </div>
+      </div>`;
+    cell.appendChild(el);
+    el.querySelector('.ctgt .tl').textContent = this._dtT('target_tile');
+    const nm = el.querySelector('.cnm'), stt = el.querySelector('.cstt'), ic = el.querySelector('.cic ha-icon'),
+      pill = el.querySelector('.pill'), pv = el.querySelector('.pv'), tgt = el.querySelector('.ctgt b'),
+      alert = el.querySelector('.alert');
+    el.addEventListener('click', () => this.openDevicePopup(id));
+    const btn = (a, fn) => el.querySelector(`[data-a=${a}]`).addEventListener('click', e => {
+      e.stopPropagation(); this._dtPress(e.currentTarget); fn();
+    });
+    btn('dn', () => this._dtClimStep(id, -1));
+    btn('up', () => this._dtClimStep(id, +1));
+    btn('pw', () => this._dtClimPower(id));
+    const update = () => {
+      const st = this._dtSt(id);
+      if (!st) return;
+      const a = st.attributes, mode = st.state, off = mode === 'off' || mode === 'unavailable';
+      if (!off) this._dtLastMode(id, mode);
+      el.classList.toggle('on', !off);
+      el.classList.toggle('cool', ['cool', 'fan_only', 'dry', 'auto'].includes(mode));
+      el.classList.toggle('heat', ['heat', 'heat_cool'].includes(mode));
+      ic.setAttribute('icon', a.icon || 'mdi:air-conditioner');
+      nm.textContent = a.friendly_name || id;
+      stt.textContent = this._dtHvac(st, mode).label;
+      const cur = a.current_temperature, hum = a.current_humidity;
+      pill.hidden = typeof cur !== 'number';
+      if (typeof cur === 'number') pv.textContent = `${cur}°` + (typeof hum === 'number' ? ` · 💧 ${hum}%` : '');
+      tgt.textContent = typeof a.temperature === 'number' ? `${a.temperature}°` : '—';
+      const ws = this._dtWarnFor([id]);
+      alert.hidden = !ws.length; alert.title = ws.join(' · ');
+    };
+    return { cell, update };
+  }
+
+  _dtClimatePopup(id, card) {
+    this._dtPopHeader(card, id);
+    const a0 = this._dtSt(id).attributes;
+    const fanModes = a0.fan_modes || [], swingModes = a0.swing_modes || [];
+    const filtId = this._dtFilterFor(id);
+    // the dial: a ring of ticks over 240°, the knob dragged along it
+    const START = -120, SWEEP = 240, N = 61, CX = 111, CY = 111, R1 = 93, R2 = 105, KR = 7;
+    let tk = '';
+    for (let i = 0; i < N; i++) {
+      const r = (START + SWEEP * i / (N - 1)) * Math.PI / 180;
+      tk += `<line x1="${(CX + R1 * Math.sin(r)).toFixed(2)}" y1="${(CY - R1 * Math.cos(r)).toFixed(2)}"`
+        + ` x2="${(CX + R2 * Math.sin(r)).toFixed(2)}" y2="${(CY - R2 * Math.cos(r)).toFixed(2)}"`
+        + ' stroke-width="2.4" stroke-linecap="round"></line>';
+    }
+    const segBtns = HVAC_ORDER.filter(m => (a0.hvac_modes || []).includes(m))
+      .map(m => `<button data-m="${m}"><ha-icon icon="${(HVAC[m] || HVAC.off).icon}"></ha-icon></button>`).join('');
+    const b = document.createElement('div');
+    b.className = 'cpb';
+    b.innerHTML = `
+      <div class="cdial tk" tabindex="0" role="slider">
+        <svg class="tks" viewBox="0 0 222 222">${tk}</svg>
+        <div class="kw"><span class="kn" style="top:${CY - (R1 + R2) / 2 - KR}px"></span></div>
+        <div class="c"><b></b><div class="lab"></div><div class="now"></div></div>
+      </div>
+      <div class="cstep">
+        <button data-a="dn"><ha-icon icon="mdi:minus"></ha-icon></button>
+        <span class="tl"></span>
+        <button data-a="up"><ha-icon icon="mdi:plus"></ha-icon></button>
+      </div>
+      <div class="cseg azure">${segBtns}</div>
+      <div class="crow">
+        ${fanModes.length ? `<div class="fanctl">
+          <button data-a="fdn"><ha-icon icon="mdi:minus"></ha-icon></button>
+          <div class="fv"><b></b><span class="fl"></span></div>
+          <button data-a="fup"><ha-icon icon="mdi:plus"></ha-icon></button></div>` : ''}
+        ${swingModes.length ? '<button class="swingb" data-a="swing"></button>' : ''}
+      </div>
+      ${filtId ? `<div class="cfil">
+        <div class="r"><ha-icon class="fi" icon="mdi:air-filter"></ha-icon><span class="fil"></span><b></b></div>
+        <div class="ln"><i></i></div>
+      </div>` : ''}`;
+    card.appendChild(b);
+    const q = sel => b.querySelector(sel);
+    q('.cstep .tl').textContent = this._dtT('target');
+    q('.cdial').setAttribute('aria-label', this._dtT('target_temp'));
+    if (q('.fv .fl')) q('.fv .fl').textContent = this._dtT('fan');
+    if (q('.swingb')) q('.swingb').textContent = this._dtT('swing');
+    if (q('.cfil .fil')) q('.cfil .fil').textContent = this._dtT('filter');
+
+    const dial = q('.cdial'), kw = q('.kw'), tks = b.querySelectorAll('.tks line'),
+      tb = q('.cdial .c b'), lab = q('.lab'), now = q('.now');
+    const range = () => { const a = this._dtSt(id).attributes; return { min: a.min_temp ?? 16, max: a.max_temp ?? 30 }; };
+    q('[data-a=dn]').onclick = () => this._dtClimStep(id, -1);
+    q('[data-a=up]').onclick = () => this._dtClimStep(id, +1);
+    const fromPt = e => {
+      const r = dial.getBoundingClientRect();
+      let an = Math.atan2(e.clientX - (r.left + r.width / 2), -(e.clientY - (r.top + r.height / 2))) * 180 / Math.PI;
+      an = Math.max(START, Math.min(START + SWEEP, an));
+      const { min, max } = range();
+      this._dtClimTo(id, min + (an - START) / SWEEP * (max - min));
+    };
+    let drag = false;
+    dial.addEventListener('pointerdown', e => { drag = true; try { dial.setPointerCapture(e.pointerId); } catch (_) { /* ok */ } fromPt(e); });
+    dial.addEventListener('pointermove', e => { if (drag) fromPt(e); });
+    dial.addEventListener('pointerup', () => { drag = false; });
+    dial.addEventListener('pointercancel', () => { drag = false; });
+    dial.addEventListener('keydown', e => {
+      if (e.key === 'ArrowUp' || e.key === 'ArrowRight') { this._dtClimStep(id, +1); e.preventDefault(); }
+      if (e.key === 'ArrowDown' || e.key === 'ArrowLeft') { this._dtClimStep(id, -1); e.preventDefault(); }
+    });
+    b.querySelectorAll('.cseg button').forEach(btn => {
+      btn.onclick = () => this._dtCmd('climate', 'set_hvac_mode', { entity_id: id, hvac_mode: btn.dataset.m }, { state: btn.dataset.m });
+    });
+    const fdn = q('[data-a=fdn]'), fup = q('[data-a=fup]'), fvb = q('.fanctl .fv b');
+    const fanStep = d => {
+      const a = this._dtSt(id).attributes;
+      let i = fanModes.indexOf(a.fan_mode);
+      if (i < 0) i = 0;
+      const n = Math.max(0, Math.min(fanModes.length - 1, i + d));
+      if (n !== i) this._dtCmd('climate', 'set_fan_mode', { entity_id: id, fan_mode: fanModes[n] }, { attributes: { fan_mode: fanModes[n] } });
+    };
+    if (fdn) fdn.onclick = () => fanStep(-1);
+    if (fup) fup.onclick = () => fanStep(+1);
+    const swingBtn = q('[data-a=swing]');
+    if (swingBtn) swingBtn.onclick = () => {
+      const onv = swingModes.find(x => /on|both|vertical/i.test(x)) || swingModes[swingModes.length - 1];
+      const offv = swingModes.find(x => /off/i.test(x)) || swingModes[0];
+      const next = this._dtSt(id).attributes.swing_mode === onv ? offv : onv;
+      this._dtCmd('climate', 'set_swing_mode', { entity_id: id, swing_mode: next }, { attributes: { swing_mode: next } });
+    };
+    const fil = q('.cfil'), filIc = fil && fil.querySelector('.fi'), filV = fil && fil.querySelector('.r b'),
+      filLn = fil && fil.querySelector('.ln i');
+    const ang = t => { const { min, max } = range(); return START + SWEEP * ((t - min) / (max - min || 1)); };
+    return () => {
+      const st = this._dtSt(id);
+      if (!st) return;
+      const a = st.attributes, mode = st.state, m = this._dtHvac(st, mode);
+      if (mode !== 'off' && mode !== 'unavailable') this._dtLastMode(id, mode);
+      const t = typeof a.temperature === 'number' ? a.temperature : a.current_temperature || 22;
+      const an = ang(t), idx = Math.round((an - START) / SWEEP * (tks.length - 1));
+      for (let i = 0; i < tks.length; i++) tks[i].setAttribute('stroke', i <= idx ? m.col[0] : 'rgba(255,255,255,.13)');
+      kw.style.transform = `rotate(${an}deg)`;
+      tb.textContent = `${t}°`;
+      lab.textContent = m.label; lab.style.color = m.col[0];
+      dial.setAttribute('aria-valuenow', t);
+      now.textContent = (typeof a.current_temperature === 'number' ? this._dtT('now_temp', { t: a.current_temperature }) : '')
+        + (typeof a.current_humidity === 'number' ? ` · 💧 ${a.current_humidity}%` : '');
+      b.querySelectorAll('.cseg button').forEach(x => x.classList.toggle('act', x.dataset.m === mode));
+      if (fvb) {
+        fvb.textContent = a.fan_mode || '—';
+        const i = fanModes.indexOf(a.fan_mode);
+        if (fdn) fdn.disabled = i <= 0;
+        if (fup) fup.disabled = i >= fanModes.length - 1;
+      }
+      if (swingBtn) swingBtn.classList.toggle('act', !!a.swing_mode && !/off/i.test(a.swing_mode));
+      if (fil) {
+        const fs = filtId && this._hass.states[filtId];
+        const hrs = fs && !isNaN(+fs.state) ? +fs.state : null;
+        if (hrs === null) fil.style.display = 'none';
+        else {
+          fil.style.display = '';
+          const c = hrs <= FILTER.crit ? '#ff6b6b' : hrs <= FILTER.warn ? '#ffce5a' : '#7fd29a';
+          filV.textContent = Math.round(hrs) + ' h'; filV.style.color = c;
+          filIc.setAttribute('icon', hrs <= FILTER.warn ? 'mdi:alert-outline' : 'mdi:air-filter');
+          filIc.style.color = c;
+          filLn.style.width = Math.max(2, Math.round(hrs / FILTER.max * 100)) + '%';
+          filLn.style.background = c;
+        }
+      }
+    };
+  }
+
+  // ------------------------------------------------------------ switch
+  _dtSwitchTile(id) {
+    const cell = document.createElement('div');
+    const el = document.createElement('div');
+    el.className = 'ct switch';
+    el.innerHTML = `<div class="ctr">
+        <div class="cic"><ha-icon icon="mdi:toggle-switch-variant"></ha-icon></div>
+        <div class="cmeta"><div class="cnm"></div><div class="cstt"></div></div>
+        <ha-icon class="alert" icon="mdi:alert" hidden></ha-icon>
+        <div class="ctog" role="button" tabindex="0"><span class="kn"></span></div>
+      </div>`;
+    cell.appendChild(el);
+    const nm = el.querySelector('.cnm'), stt = el.querySelector('.cstt'), alert = el.querySelector('.alert'),
+      ic = el.querySelector('.cic ha-icon'), tog = el.querySelector('.ctog');
+    tog.setAttribute('aria-label', this._dtT('toggle'));
+    el.addEventListener('click', () => this.openDevicePopup(id));
+    tog.addEventListener('click', e => { e.stopPropagation(); this._dtSwitchToggle(id); });
+    const update = () => {
+      const st = this._dtSt(id);
+      if (!st) return;
+      const on = st.state === 'on';
+      el.classList.toggle('on', on);
+      nm.textContent = st.attributes.friendly_name || id;
+      ic.setAttribute('icon', st.attributes.icon || 'mdi:toggle-switch-variant');
+      stt.textContent = this._dtLabel(on ? 'switch_on' : 'switch_off', st);
+      const ws = this._dtWarnFor([id]);
+      alert.hidden = !ws.length; alert.title = ws.join(' · ');
+    };
+    return { cell, update };
+  }
+  _dtSwitchToggle(id) {
+    const st = this._hass.states[id];
+    this._dtSvc('switch', st && st.state === 'on' ? 'turn_off' : 'turn_on', { entity_id: id });
+  }
+  _dtSwitchPopup(id, card) {
+    this._dtPopHeader(card, id);
+    const b = document.createElement('div');
+    b.className = 'cpb';
+    b.innerHTML = `<div class="cbig"><span class="v"></span><small></small></div>
+      <button class="bigtog"><ha-icon icon="mdi:power"></ha-icon></button>`;
+    card.appendChild(b);
+    const vv = b.querySelector('.cbig .v'), sm = b.querySelector('.cbig small'), tg = b.querySelector('.bigtog');
+    tg.setAttribute('aria-label', this._dtT('toggle'));
+    tg.onclick = () => this._dtSwitchToggle(id);
+    return () => {
+      const st = this._dtSt(id);
+      if (!st) return;
+      const on = st.state === 'on';
+      vv.textContent = this._dtLabel(on ? 'switch_on' : 'switch_off', st);
+      sm.textContent = this._dtT(on ? 'tap_to_turn_off' : 'tap_to_turn_on');
+      tg.classList.toggle('act', on);
     };
   }
 };

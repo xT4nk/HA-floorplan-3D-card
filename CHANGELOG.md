@@ -2,6 +2,14 @@
 
 What comes next: [ROADMAP.md](ROADMAP.md).
 
+## 0.4.1
+New
+- **Climate** tile and popup: target temperature in whole degrees (−, +, and a dial to drag), current
+  temperature and humidity, modes in a fixed order (off, auto, cool, dry, fan, heat/cool, heat), fan speed
+  steps, swing, and the filter hours when the device has a filter sensor (an id with "filter", unit h).
+  The power button turns the climate back on in the last mode it had (remembered in the browser).
+- **Switch** tile (toggle) and popup (one big button).
+
 ## 0.4.0
 New
 - Tiles and popups of the card for **lights** and **covers**, now the default (`tiles: native` gives back Home

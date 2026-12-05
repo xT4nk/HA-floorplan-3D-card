@@ -270,7 +270,7 @@ test('panel: getText translates the panel texts', async () => {
 });
 
 // ---------------------------------------------------------------- device tiles (0.4.0)
-test('tiles: lights and covers get the card tiles by default, the rest native tile cards', async () => {
+test('tiles: lights, covers and switches get the card tiles by default, the rest native tile cards', async () => {
   const made = withHelpers();
   const el = mount();
   el.hass = panelHass();
@@ -279,7 +279,8 @@ test('tiles: lights and covers get the card tiles by default, the rest native ti
   const list = el.shadowRoot.getElementById('pList');
   assert.equal(list.querySelectorAll('.ct.light').length, 2);
   assert.equal(list.querySelectorAll('.ct.cover').length, 1);
-  assert.deepEqual(made.map(e => e.cfg.entity).sort(), ['sensor.living_power', 'switch.fan']);
+  assert.deepEqual(made.map(e => e.cfg.entity).sort(), ['sensor.living_power']);
+  assert.equal(list.querySelectorAll('.ct.switch').length, 1);
   const cover = list.querySelector('.ct.cover');
   assert.equal(cover.querySelector('.cstt').textContent, 'fmt:open');            // Home Assistant's word
   assert.ok(cover.parentNode.classList.contains('wide'));
@@ -401,4 +402,82 @@ test('DeviceTiles works in another card, as in docs/EXTENDING.md', () => {
   assert.equal(el.shadowRoot.querySelector('.ct.cover .cstt').textContent, 'fmt:open');
   el.shadowRoot.querySelector('.ct.cover').dispatchEvent(new Event('click'));
   assert.ok(el.shadowRoot.getElementById('fpPop').classList.contains('show'));
+});
+
+// ---------------------------------------------------------------- climate and switches (0.4.1)
+function climateHass() {
+  const h = panelHass();
+  h.states['climate.ac'] = { entity_id: 'climate.ac', state: 'off', attributes: { friendly_name: 'AC', hvac_modes: ['heat', 'off', 'cool', 'auto'],
+    temperature: 24, current_temperature: 26.5, current_humidity: 55, min_temp: 16, max_temp: 30, fan_modes: ['low', 'mid', 'high'],
+    fan_mode: 'low', swing_modes: ['off', 'vertical'], swing_mode: 'off' } };
+  h.entities['climate.ac'] = { entity_id: 'climate.ac', area_id: 'living_room', device_id: 'ac1' };
+  h.states['sensor.ac_filter_hours'] = { entity_id: 'sensor.ac_filter_hours', state: '120', attributes: { unit_of_measurement: 'h' } };
+  h.entities['sensor.ac_filter_hours'] = { entity_id: 'sensor.ac_filter_hours', device_id: 'ac1', entity_category: 'diagnostic' };
+  return h;
+}
+
+test('climate tile: target, current temperature, steps of 1° and power back to the last mode', async () => {
+  localStorage.clear && localStorage.clear();
+  const el = mount();
+  const h = climateHass();
+  el.hass = h;
+  el.selectRoom('living');
+  await tick(); await tick();
+  const t = el.shadowRoot.querySelector('#pList .ct.climate');
+  assert.ok(t.parentNode.classList.contains('wide'));
+  assert.equal(t.querySelector('.ctgt').textContent, 'target: 24°');
+  assert.equal(t.querySelector('.pv').textContent, '26.5° · 💧 55%');
+  assert.equal(t.querySelector('.cstt').textContent, 'fmt:off');
+  t.querySelector('[data-a=up]').dispatchEvent(new Event('click'));
+  assert.deepEqual(h.calls.pop(), ['climate', 'set_temperature', { entity_id: 'climate.ac', temperature: 25 }]);
+  t.querySelector('[data-a=up]').dispatchEvent(new Event('click'));                 // optimistic: adds up
+  assert.deepEqual(h.calls.pop(), ['climate', 'set_temperature', { entity_id: 'climate.ac', temperature: 26 }]);
+  t.querySelector('[data-a=pw]').dispatchEvent(new Event('click'));                 // never on: first mode
+  assert.deepEqual(h.calls.pop(), ['climate', 'turn_on', { entity_id: 'climate.ac' }]);
+  const h2 = climateHass(); h2.states['climate.ac'].state = 'cool'; h2.states['climate.ac'].attributes.temperature = 26;
+  el.hass = h2;                                                                     // remembers cool
+  assert.ok(t.classList.contains('cool'));
+  const h3 = climateHass(); h3.states['climate.ac'].attributes.temperature = 26;
+  el.hass = h3;
+  t.querySelector('[data-a=pw]').dispatchEvent(new Event('click'));
+  assert.deepEqual(h3.calls.pop(), ['climate', 'set_hvac_mode', { entity_id: 'climate.ac', hvac_mode: 'cool' }]);
+});
+
+test('climate popup: modes in a fixed order, fan steps, swing, filter hours', () => {
+  const el = mount();
+  const h = climateHass();
+  el.hass = h;
+  el.openDevicePopup('climate.ac');
+  const pop = el.shadowRoot.getElementById('fpPop');
+  assert.deepEqual(pop.querySelectorAll('.cseg button').map(b => b.dataset.m), ['off', 'auto', 'cool', 'heat']);
+  assert.ok(pop.querySelector('.cseg [data-m=off]').classList.contains('act'));
+  assert.equal(pop.querySelector('.cdial .now').textContent, 'now 26.5° · 💧 55%');
+  assert.equal(pop.querySelector('.fanctl .fv b').textContent, 'low');
+  assert.equal(pop.querySelector('[data-a=fdn]').disabled, true);
+  pop.querySelector('[data-a=fup]').onclick();
+  assert.deepEqual(h.calls.pop(), ['climate', 'set_fan_mode', { entity_id: 'climate.ac', fan_mode: 'mid' }]);
+  pop.querySelector('[data-a=swing]').onclick();
+  assert.deepEqual(h.calls.pop(), ['climate', 'set_swing_mode', { entity_id: 'climate.ac', swing_mode: 'vertical' }]);
+  assert.equal(pop.querySelector('.cfil .r b').textContent, '120 h');
+  assert.equal(pop.querySelector('.cfil .r b').style.color, '#ffce5a');                // below 150 h: warn
+  pop.querySelector('.cseg [data-m=heat]').onclick();
+  assert.deepEqual(h.calls.pop(), ['climate', 'set_hvac_mode', { entity_id: 'climate.ac', hvac_mode: 'heat' }]);
+  assert.ok(pop.querySelector('.cseg [data-m=heat]').classList.contains('act'));       // optimistic
+});
+
+test('switch: toggle on the tile, popup with the big button', async () => {
+  const el = mount();
+  const h = panelHass();
+  el.hass = h;
+  el.selectRoom('living');
+  await tick(); await tick();
+  const t = el.shadowRoot.querySelector('#pList .ct.switch');
+  assert.equal(t.querySelector('.cstt').textContent, 'fmt:off');
+  t.querySelector('.ctog').dispatchEvent(new Event('click'));
+  assert.deepEqual(h.calls.pop(), ['switch', 'turn_on', { entity_id: 'switch.fan' }]);
+  el.openDevicePopup('switch.fan');
+  const pop = el.shadowRoot.getElementById('fpPop');
+  assert.equal(pop.querySelector('.cbig small').textContent, 'Tap to turn on');
+  pop.querySelector('.bigtog').onclick();
+  assert.deepEqual(h.calls.pop(), ['switch', 'turn_on', { entity_id: 'switch.fan' }]);
 });

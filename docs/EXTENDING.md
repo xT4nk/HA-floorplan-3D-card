@@ -6,7 +6,7 @@ The card is three layers, each usable on its own:
 |---|---|---|
 | `floorplan-geometry.js` | Validates the config, derives walls from rooms, places openings. Pure functions. | nothing |
 | `floorplan-scene.js` | `FloorplanScene`: Three.js scene, camera, picking, focus/ghosts, overlays. Knows nothing about Home Assistant. | Three.js |
-| `floorplan-devices.js` | `DeviceTiles` mixin: tiles and popups of lights and covers, optimistic state, warnings. Knows nothing about the 3D view. | nothing |
+| `floorplan-devices.js` | `DeviceTiles` mixin: tiles and popups of lights, covers, climate and switches, optimistic state, warnings. Knows nothing about the 3D view. | nothing |
 | `floorplan-3d-card.js` | `Floorplan3DCard`: the Lovelace element. Reads `hass`, feeds the scene, renders the panel. | the three above |
 
 ## Your own card on top of it
@@ -90,7 +90,7 @@ customElements.define('my-home-card', MyHomeCard);
 | `isPanelChip(id)` | temperature, humidity, illuminance sensors; motion, occupancy, door, window, moisture | chips row at the top of the panel instead of a section |
 | `renderPanelTop(room)` | `[]` | elements above the sections; called first on every render. A `.grid` element is animated tile by tile |
 | `createPanelTile(id, room)` | `null` | an element for this entity, `null` for the native tile card, `false` to leave it out |
-| `getText(key)` | English | texts of the card: `no_entities`, `no_area`, `all_lights` and the device words in `DEVICE_TEXT` (`null` there = the state as Home Assistant shows it, translated). Placeholders: `{state}`, `{pct}`. Section names come from the `sections` option |
+| `getText(key)` | English | texts of the card: `no_entities`, `no_area`, `all_lights` and the device words in `DEVICE_TEXT` (`null` there = the state as Home Assistant shows it, translated). Placeholders: `{state}`, `{pct}`, `{t}`. Section names come from the `sections` option |
 | `deviceGroup(id)` | from `light_groups` | `{ name, icon, entities }` shown and driven as one light, or `null` |
 | `onOpeningTap(opening)` | more-info of `cover`, else `contact` | `opening` has `id, type, name, cover, contact, rooms, center…` |
 | `getRoomMeta(room, state)` | `"16.6 m² · 21.4° · 48%"` | second line of the panel header; `''` hides it |
@@ -107,7 +107,7 @@ narrow cards), `wide` (full width in a grid), `chip`, `row`, `empty`.
 Helpers: `selectRoom(id | null)` (a `part_of` room opens its parent), `openMoreInfo(entityId)`,
 `areaEntities(room)` (entity ids of the room's area, cached), `refreshInset()`, `refreshPanel()` (push `hass`
 to the panel elements again, after a local change), `isMobile`,
-`createDeviceTile(id)` (the card's tile for a light or cover, `null` for other domains), `openDevicePopup(id)`,
+`createDeviceTile(id)` (the card's tile for a light, cover, climate or switch, `null` for other domains), `openDevicePopup(id)`,
 `closeDevicePopup()`, `refreshDevices()`,
 `this.overlay` (layer over the canvas), `this.hass`. Event: `floorplan-room-changed` (`detail.room`).
 

@@ -18,13 +18,13 @@
  * modules after an update (HACS versions only this file's URL). Bump VERSION
  * and every ?v= together; tests/release.test.mjs checks it.
  */
-import { normalizeConfig, buildPlan } from './floorplan-geometry.js?v=0.4.0';
-import { FloorplanScene, THREE } from './floorplan-scene.js?v=0.4.0';
-import { DEMO_PLAN } from './floorplan-demo.js?v=0.4.0';
-import { DeviceTiles, DEVICE_CSS, DEVICE_TEXT } from './floorplan-devices.js?v=0.4.0';
+import { normalizeConfig, buildPlan } from './floorplan-geometry.js?v=0.4.1';
+import { FloorplanScene, THREE } from './floorplan-scene.js?v=0.4.1';
+import { DEMO_PLAN } from './floorplan-demo.js?v=0.4.1';
+import { DeviceTiles, DEVICE_CSS, DEVICE_TEXT } from './floorplan-devices.js?v=0.4.1';
 
 export { THREE, FloorplanScene, normalizeConfig, buildPlan, DeviceTiles, DEVICE_CSS, DEVICE_TEXT };
-export const VERSION = '0.4.0';
+export const VERSION = '0.4.1';
 
 const DOMAIN_ORDER = ['light', 'climate', 'cover', 'fan', 'media_player', 'switch', 'vacuum', 'lock',
   'humidifier', 'water_heater', 'sensor', 'binary_sensor', 'camera', 'scene', 'script', 'button'];
