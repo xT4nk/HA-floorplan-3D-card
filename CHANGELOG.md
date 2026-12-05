@@ -28,6 +28,12 @@ Fixed
 - Two openings with the same `id` are refused with a clear error (before, only one of them followed its cover
   or contact).
 - Every module of the card now carries its license (GPL-3.0-or-later) at the top.
+- A tap on an **offline device** (`unavailable`) no longer shows a fake "Opening" / "On" / "Cleaning" for
+  45 s, and a command the server refuses rolls the tile back instead of leaving it stuck (M3).
+- An `unavailable` or `unknown` light, cover or climate now reads as Home Assistant shows it, not "Off",
+  "Closed" or the raw "hvac_unavailable" (M4).
+- On a touch screen, scrolling the room panel with a finger that starts on a brightness or
+  colour-temperature bar now scrolls the panel instead of moving the bar by mistake (M5).
 
 ## 0.4.0
 New

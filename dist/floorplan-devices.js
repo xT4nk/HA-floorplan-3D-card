@@ -49,7 +49,7 @@ export const DEVICE_CSS = `
   .ct .cstt{font-size:11.5px;color:var(--fp-dim);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .ct.on .cstt{color:var(--fp-accent)}
   .ct .cbar{height:28px;border-radius:10px;background:rgba(255,255,255,.08);margin-top:11px;
-    position:relative;overflow:hidden;touch-action:none;cursor:ew-resize}
+    position:relative;overflow:hidden;touch-action:pan-y;cursor:ew-resize}
   .ct .cbar i{position:absolute;inset:0;width:0;background:linear-gradient(90deg,rgba(255,205,145,.6),rgba(255,179,92,.36))}
   .ct .cbar span{position:absolute;right:10px;top:50%;transform:translateY(-50%);font-size:11px;color:#fff;font-weight:700}
   .ct .cb{display:flex;gap:6px;margin-top:11px}
@@ -88,7 +88,7 @@ export const DEVICE_CSS = `
   .cvs .fill{position:absolute;left:0;right:0;bottom:0;height:0;background:linear-gradient(180deg,#ffdcab,#ffb35c)}
   .cvs .hd{position:absolute;left:50%;transform:translate(-50%,50%);width:36px;height:4px;border-radius:9px;
     background:rgba(255,255,255,.9);bottom:0}
-  .ckel{width:100%;height:26px;border-radius:13px;position:relative;cursor:ew-resize;touch-action:none;
+  .ckel{width:100%;height:26px;border-radius:13px;position:relative;cursor:ew-resize;touch-action:pan-y;
     background:linear-gradient(90deg,#ffb15a,#fff1dd,#cfe3ff)}
   .ckel i{position:absolute;inset:0;width:0}
   .ckel .hd{position:absolute;top:50%;left:0;transform:translate(-50%,-50%);width:6px;height:30px;
@@ -303,6 +303,12 @@ export const DeviceTiles = Base => class extends Base {
     for (const k in vars || {}) t = t.split('{' + k + '}').join(vars[k]);
     return t;
   }
+  /** For an unavailable/unknown entity, Home Assistant's own word (so a tile never reads "Off" or
+   *  "hvac_unavailable" for an offline device); null for any real state, so the caller keeps its label. */
+  _dtOffline(st) {
+    if (!st || (st.state !== 'unavailable' && st.state !== 'unknown')) return null;
+    try { return this._hass.formatEntityState(st); } catch (e) { return this._dtT('unavailable'); }
+  }
   /** Label of a state: the card's own word when set (getText), else Home Assistant's. */
   _dtLabel(key, st) {
     const own = this._dtT(key);
@@ -312,7 +318,14 @@ export const DeviceTiles = Base => class extends Base {
   }
 
   // ------------------------------------------------------------ services and optimistic state
-  _dtSvc(domain, service, data) { if (this._hass) this._hass.callService(domain, service, data); }
+  _dtSvc(domain, service, data) {
+    if (!this._hass) return;
+    // On a rejected call (entity offline, service refused) drop the optimistic patch, so the tile
+    // does not stay stuck for the whole TTL on a state the command never reached.
+    Promise.resolve(this._hass.callService(domain, service, data)).catch(() => {
+      if (data && typeof data.entity_id === 'string') this._dtOptClear(data.entity_id);
+    });
+  }
   _dtSt(id) {
     const real = this._hass && this._hass.states[id];
     const o = real && this._dtOpt && this._dtOpt[id];
@@ -321,6 +334,7 @@ export const DeviceTiles = Base => class extends Base {
   }
   _dtOptSet(id, patch, ttl) {
     if (!this._hass || !this._hass.states[id]) return;
+    if (this._hass.states[id].state === 'unavailable') return;   // a command cannot land on an offline entity
     this._dtOpt = this._dtOpt || {};
     const cur = this._dtOpt[id];
     this._dtOpt[id] = { state: patch.state !== undefined ? patch.state : (cur ? cur.state : undefined),
@@ -497,7 +511,7 @@ export const DeviceTiles = Base => class extends Base {
       nm.textContent = target.name || st.attributes.friendly_name || rep;
       ic.setAttribute('icon', target.icon || st.attributes.icon || 'mdi:lightbulb');
       this._dtTint(cic, ic, on ? lit.attributes.rgb_color : null);
-      const word = this._dtLabel(on ? 'light_on' : 'light_off', { ...st, state: on ? 'on' : 'off' });
+      const word = this._dtOffline(st) ?? this._dtLabel(on ? 'light_on' : 'light_off', { ...st, state: on ? 'on' : 'off' });
       bar.hidden = !dim;
       if (dim) {
         const b = on ? Math.round(((lit.attributes.brightness || 0) / 255) * 100) : 0;
@@ -542,7 +556,9 @@ export const DeviceTiles = Base => class extends Base {
       nm.textContent = st.attributes.friendly_name || id;
       ic.setAttribute('icon', st.attributes.icon || 'mdi:window-shutter');
       let label;
-      if (st.state === 'opening') label = this._dtLabel('cover_opening', st);
+      const off = this._dtOffline(st);
+      if (off != null) label = off;
+      else if (st.state === 'opening') label = this._dtLabel('cover_opening', st);
       else if (st.state === 'closing') label = this._dtLabel('cover_closing', st);
       else {
         const open = typeof pos === 'number' ? pos > 1 : opened;
@@ -767,7 +783,10 @@ export const DeviceTiles = Base => class extends Base {
   // ------------------------------------------------------------ climate
   _dtHvac(st, mode) {
     const m = HVAC[mode] || HVAC.off;
-    return { label: this._dtLabel('hvac_' + mode, { ...st, state: mode }), col: m.col, icon: HVAC[mode] ? m.icon : 'mdi:thermostat' };
+    let label;
+    if (('hvac_' + mode) in DEVICE_TEXT) label = this._dtLabel('hvac_' + mode, { ...st, state: mode });
+    else { try { label = this._hass.formatEntityState(st); } catch (e) { label = st.state; } }
+    return { label, col: m.col, icon: HVAC[mode] ? m.icon : 'mdi:thermostat' };
   }
   /** Last mode other than off: in memory and in localStorage (survives a reload), so the power button turns
    *  the climate back on in the mode it was turned off from. */
