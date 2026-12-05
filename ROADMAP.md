@@ -17,6 +17,7 @@ integration, and you configure them in YAML.
 | 0.3.0 | The room panel in sections: sensor chips at the top, entities grouped by domain, one switch for all the lights of the room; `sections` option to rename and reorder them |
 | 0.4.0 | The card's own tiles and popups for **lights** and **covers**: brightness, colour temperature, colour wheel, shutter dragged to a position, instant response to taps, warnings for low battery or unavailable devices; `light_groups`; `tiles: native` to keep Home Assistant's tile cards |
 | 0.4.1 | Tiles and popups for **climate** (dial for the target temperature, modes, fan, swing, filter hours, back on in the last mode) and **switches** |
+| 0.4.2 | **TV and media players**: now playing with artwork, volume, sources, power, only the buttons each player supports. The remote tab uses [TV Remote Card](https://github.com/xT4nk/HA-TV-Remote-Card) when it is installed; without it, the popup shows the media controls |
 
 ## Next
 
@@ -24,7 +25,6 @@ All the device tiles and popups come in the 0.4 series, one group per release.
 
 | Version | Status | Planned |
 |---|---|---|
-| 0.4.2 | In testing | **TV and media players**: now playing with artwork, volume, sources, power, only the buttons each player supports. The remote tab uses [TV Remote Card](https://github.com/xT4nk/HA-TV-Remote-Card) when it is installed; without it, the popup shows the media controls |
 | 0.4.3 | In testing | **Vacuums**. A generic part for every brand: state, start, pause or stop, return to base, locate, suction power, and the battery, also when it is a separate sensor of the device. For the Xiaomi Robot Vacuum X20+ the popup shows the X20+ Vacuum Card (a separate card) when it is installed: base actions, modes, consumables and faults in plain words |
 | 0.4.4 | Planned | **Weather sky and overview**: the sky behind the plan follows the weather and the sun (clouds, rain, snow, stars at night), with the temperature and the next 24 hours on screen; the home's power with a limit and a 24 h graph, the shopping list (`todo`), and chips for the devices that are running |
 

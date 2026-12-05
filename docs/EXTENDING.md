@@ -89,9 +89,10 @@ customElements.define('my-home-card', MyHomeCard);
 | `renderRoomPanel(room, list)` | chips, `renderPanelTop()`, then the sections of the `sections` option with `createPanelTile()` or native tile cards | override only to replace the whole panel; may be `async`; check `this._room === room.id` after awaits |
 | `isPanelChip(id)` | temperature, humidity, illuminance sensors; motion, occupancy, door, window, moisture | chips row at the top of the panel instead of a section |
 | `renderPanelTop(room)` | `[]` | elements above the sections; called first on every render. A `.grid` element is animated tile by tile |
-| `createPanelTile(id, room)` | the card's tile (`createDeviceTile`) for lights, covers, climate and switches, `null` for the rest; `null` for all with `tiles: native` | an element for this entity, `null` for the native tile card, `false` to leave it out |
+| `createPanelTile(id, room)` | the card's tile (`createDeviceTile`) for lights, covers, climate, switches and media players, `null` for the rest; `null` for all with `tiles: native` | an element for this entity, `null` for the native tile card, `false` to leave it out |
 | `getText(key)` | English | texts of the card: `no_entities`, `no_area`, `all_lights` and the device words in `DEVICE_TEXT` (`null` there = the state as Home Assistant shows it, translated). Placeholders: `{state}`, `{pct}`, `{t}`. Section names come from the `sections` option |
 | `deviceGroup(id)` | from `light_groups` | `{ name, icon, entities }` shown and driven as one light, or `null` |
+| `mediaRemote(id)` | from `media_remotes` | the [TV Remote Card](https://github.com/xT4nk/HA-TV-Remote-Card) config of a media player (`{ remote, …its options }`), or `null`. With a config and the card installed, the media popup gets a Remote tab |
 | `onOpeningTap(opening)` | the popup of `cover` (more-info with `tiles: native`), else more-info of `contact` | `opening` has `id, type, name, cover, contact, rooms, center…` |
 | `getRoomMeta(room, state)` | `"16.6 m² · 21.4° · 48%"` | second line of the panel header; `''` hides it |
 | `getViewInset(roomId)` | the panel: `{left}`, or `{bottom}` on narrow cards; `null` in the overview | `{left, right, top, bottom}` in px covered over the 3D view; the plan is framed in the rest. Call `refreshInset()` when your overlays change size |
@@ -107,7 +108,7 @@ narrow cards), `wide` (full width in a grid), `chip`, `row`, `empty`.
 Helpers: `selectRoom(id | null)` (a `part_of` room opens its parent), `openMoreInfo(entityId)`,
 `areaEntities(room)` (entity ids of the room's area, cached), `refreshInset()`, `refreshPanel()` (push `hass`
 to the panel elements again, after a local change), `isMobile`,
-`createDeviceTile(id)` (the card's tile for a light, cover, climate or switch, `null` for other domains), `openDevicePopup(id)`,
+`createDeviceTile(id)` (the card's tile for a light, cover, climate, switch or media player, `null` for other domains), `openDevicePopup(id)`,
 `closeDevicePopup()`, `refreshDevices()`,
 `this.overlay` (layer over the canvas), `this.hass`. Event: `floorplan-room-changed` (`detail.room`).
 

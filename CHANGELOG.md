@@ -2,6 +2,19 @@
 
 What comes next: [ROADMAP.md](ROADMAP.md).
 
+## 0.4.2
+New
+- **Media player** tile and popup (TVs, speakers, receivers): what is playing (title and artist, else the
+  source or app), power, play/pause and mute on the tile; artwork, previous / play / next / stop, volume bar,
+  volume buttons, mute and sources in the popup. Only the buttons the player supports are shown
+  (`supported_features`); when it is off, the popup shows one big power button. Taps answer at once
+  (optimistic state).
+- `media_remotes` option: a **Remote** tab in the popup of a TV with the
+  [TV Remote Card](https://github.com/xT4nk/HA-TV-Remote-Card) in it, when that card is installed. The card is
+  used, not copied: its own options (keys, shortcuts, other TVs) go in the same entry.
+- Extensions: hook `mediaRemote(id)`; device words `media_<state>`, `tab_remote`, `tab_media`, `muted` and the
+  button labels in `DEVICE_TEXT`.
+
 ## 0.4.1
 New
 - **Climate** tile and popup: target temperature in whole degrees (−, +, and a dial to drag), current

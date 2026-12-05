@@ -58,6 +58,12 @@ const log = m => { const el = document.getElementById('log'); el.textContent = `
 // ---- fake Home Assistant: areas, registries and states for the demo apartment
 const areas = { living_room: 'Living room', kitchen: 'Kitchen', hallway: 'Hall', bedroom: 'Bedroom',
   bathroom: 'Bathroom', closet: 'Closet', office: 'Office' };
+// artwork of the demo TV: a drawn picture, so the preview makes no external requests
+const ART = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">'
+  + '<defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0b1a33"/><stop offset="1" stop-color="#173a4a"/></linearGradient></defs>'
+  + '<rect width="100" height="100" fill="url(#g)"/><path d="M0 48 C25 30 45 62 100 34 L100 52 C60 70 30 44 0 66Z" fill="#3fe0a0" opacity=".55"/>'
+  + '<path d="M0 60 C30 46 55 70 100 50 L100 60 C55 78 30 56 0 72Z" fill="#7a5cff" opacity=".45"/>'
+  + '<path d="M0 100 L0 84 L18 74 L30 82 L46 70 L62 84 L80 76 L100 86 L100 100Z" fill="#06101c"/></svg>');
 const st = (state, attributes = {}) => ({ state, attributes, last_changed: new Date().toISOString() });
 const states = {
   // what each light can do (supported_color_modes) decides the controls of its tile and popup
@@ -81,14 +87,20 @@ const states = {
   'climate.living_room': st('cool', { friendly_name: 'Air conditioner', temperature: 24, current_temperature: 25.6,
     current_humidity: 55, min_temp: 16, max_temp: 30, hvac_modes: ['off', 'auto', 'cool', 'dry', 'fan_only', 'heat'],
     fan_modes: ['auto', 'low', 'medium', 'high'], fan_mode: 'auto', swing_modes: ['off', 'vertical'], swing_mode: 'off' }),
-  'media_player.tv':     st('off', { friendly_name: 'TV' }),
+  // what each player can do (supported_features) decides the buttons of its tile and popup
+  'media_player.tv':     st('playing', { friendly_name: 'TV', device_class: 'tv', supported_features: 23997,
+    media_title: 'Northern Lights', media_series_title: 'Planet Earth', app_name: 'Streaming', source: 'HDMI 1',
+    source_list: ['TV', 'HDMI 1', 'HDMI 2', 'Streaming'], volume_level: 0.24, is_volume_muted: false,
+    entity_picture: ART }),
+  'media_player.office_speaker': st('paused', { friendly_name: 'Office speaker', device_class: 'speaker',
+    supported_features: 16437, media_title: 'Morning Jazz', media_artist: 'Demo Trio', volume_level: 0.4 }),
   'switch.dishwasher':   st('on',  { friendly_name: 'Dishwasher' }),
   'fan.bathroom':        st('off', { friendly_name: 'Extractor fan' }),
 };
 const where = {
   'light.living_room': 'living_room', 'light.floor_lamp': 'living_room', 'cover.living_room': 'living_room',
   'cover.balcony': 'living_room', 'sensor.living_temperature': 'living_room', 'sensor.living_humidity': 'living_room',
-  'climate.living_room': 'living_room', 'media_player.tv': 'living_room',
+  'climate.living_room': 'living_room', 'media_player.tv': 'living_room', 'media_player.office_speaker': 'office',
   'light.kitchen': 'kitchen', 'binary_sensor.kitchen_window': 'kitchen', 'switch.dishwasher': 'kitchen',
   'light.bedroom': 'bedroom', 'cover.bedroom': 'bedroom', 'sensor.bedroom_temperature': 'bedroom',
   'light.office': 'office', 'cover.office': 'office', 'sensor.office_temperature': 'office',
@@ -128,6 +140,7 @@ const buttons = {
   'Kitchen window': () => toggle('binary_sensor.kitchen_window'),
   'Bedroom shutter': () => { const c = hass.states['cover.bedroom'].attributes.current_position ? 0 : 100;
     push('cover.bedroom', c ? 'open' : 'closed', { current_position: c }); },
+  'TV play/pause': () => push('media_player.tv', hass.states['media_player.tv'].state === 'playing' ? 'paused' : 'playing'),
   'Temp +1': () => { const s = hass.states['sensor.living_temperature']; push(s.entity_id || 'sensor.living_temperature', String((+s.state + 1).toFixed(1))); },
   'Overview': () => card.selectRoom(null),
 };

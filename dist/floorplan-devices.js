@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright © 2026 xT4nk — Floorplan 3D Card, https://github.com/xT4nk/HA-floorplan-3D-card (see LICENSE)
-/* Floorplan 3D Card — device tiles and popups: lights, covers (0.4.0), climate, switches (0.4.1).
+/* Floorplan 3D Card — device tiles and popups: lights, covers (0.4.0), climate, switches (0.4.1),
+ * media players (0.4.2).
  *
  * A mixin, so any card can have them: `class MyCard extends DeviceTiles(HTMLElement)`. The host gives
  * `this._hass`, a shadow root with an element `#fpPop` for the popups, and calls `_dtHass()` from its
@@ -26,6 +27,12 @@ export const DEVICE_TEXT = {
   fan: 'Fan', swing: 'Swing', filter: 'Filter',
   // switch
   switch_on: null, switch_off: null, tap_to_turn_off: 'Tap to turn off', tap_to_turn_on: 'Tap to turn on',
+  // media players: media_<state> = the state's name (null = Home Assistant's)
+  media_on: null, media_off: null, media_idle: null, media_playing: null, media_paused: null, media_standby: null,
+  media_buffering: null, media_unavailable: null,
+  tab_remote: 'Remote', tab_media: 'Media', muted: 'Muted',
+  play_pause: 'Play or pause', previous: 'Previous', next: 'Next', stop: 'Stop',
+  mute: 'Mute', volume: 'Volume', volume_up: 'Volume up', volume_down: 'Volume down',
 };
 
 export const DEVICE_CSS = `
@@ -204,6 +211,37 @@ export const DEVICE_CSS = `
   .bigtog{width:84px;height:84px;border-radius:50%;border:1px solid rgba(255,255,255,.12);
     background:rgba(255,255,255,.06);color:var(--fp-dim);cursor:pointer;display:flex;align-items:center;justify-content:center}
   .bigtog ha-icon{--mdc-icon-size:38px}
+  .ct.media .cb button.act{color:var(--fp-accent);background:rgba(255,179,92,.16);border-color:rgba(255,179,92,.3)}
+  .mtabs{margin-bottom:2px}
+  .mview{width:100%;display:flex;flex-direction:column;align-items:center;gap:16px}
+  .mart{width:176px;height:176px;border-radius:22px;overflow:hidden;flex:none;display:flex;align-items:center;
+    justify-content:center;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.1);
+    box-shadow:0 14px 34px rgba(0,0,0,.4)}
+  .mart img{width:100%;height:100%;object-fit:cover;display:block}
+  .mart ha-icon{--mdc-icon-size:70px;color:var(--fp-dim)}
+  .mart.on ha-icon{color:var(--fp-accent)}
+  .mnow{width:100%;min-width:0;text-align:center}
+  .mnow .mt{font-size:18px;font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .mnow .ms{font-size:12.5px;color:var(--fp-dim);margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .mnow .ms:empty{display:none}
+  .mvol{display:flex;align-items:center;gap:8px;width:100%}
+  .mvol button{width:40px;height:40px;flex:none;border-radius:12px;border:1px solid rgba(255,255,255,.1);
+    background:rgba(255,255,255,.06);color:var(--fp-txt);cursor:pointer;display:flex;align-items:center;justify-content:center}
+  .mvol button ha-icon{--mdc-icon-size:20px}
+  .mvol button.act{color:var(--fp-accent);background:rgba(255,179,92,.16);border-color:rgba(255,179,92,.3)}
+  .vbar{flex:1;height:34px;border-radius:11px;background:rgba(255,255,255,.08);position:relative;overflow:hidden;
+    touch-action:none;cursor:ew-resize}
+  .vbar i{position:absolute;inset:0;width:0;background:linear-gradient(90deg,rgba(255,205,145,.6),rgba(255,179,92,.36))}
+  .vbar span{position:absolute;right:10px;top:50%;transform:translateY(-50%);font-size:11px;color:#fff;font-weight:700}
+  .vbar.muted i{opacity:.35}
+  .msrc{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;width:100%}
+  .msrc button{height:32px;max-width:100%;padding:0 12px;border-radius:999px;border:1px solid rgba(255,255,255,.1);
+    background:rgba(255,255,255,.06);color:var(--fp-dim);font-size:12.5px;font-weight:600;cursor:pointer;
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .msrc button.act{background:linear-gradient(180deg,rgba(255,205,145,.36),rgba(255,179,92,.24));color:#fff;
+    border-color:rgba(255,179,92,.3)}
+  /* TV Remote Card inside the popup: no full-screen height (its min-height is 100vh - --header-height) */
+  .mremote glass-tv-remote-card{display:block;width:100%;border-radius:22px;overflow:hidden;--header-height:100vh}
   .bigtog.act{background:linear-gradient(180deg,rgba(255,205,145,.4),rgba(255,179,92,.26));color:#fff;
     box-shadow:0 0 22px rgba(255,179,92,.4)}
 `;
@@ -221,6 +259,12 @@ const LAST_MODE = 'floorplan-3d-card:climate:';   // localStorage: the mode to t
 // filter hours (a sensor of the same device with "filter" in its id and unit h): bar scale and thresholds
 const FILTER = { max: 500, warn: 150, crit: 50 };
 const DIAL_MS = 600;   // climate dial: at most one set_temperature this often while dragging
+// media players: the bits of supported_features the card uses (MediaPlayerEntityFeature)
+const MP = { PAUSE: 1, VOLUME_SET: 4, VOLUME_MUTE: 8, PREVIOUS: 16, NEXT: 32, TURN_ON: 128, TURN_OFF: 256,
+  VOLUME_STEP: 1024, SELECT_SOURCE: 2048, STOP: 4096, PLAY: 16384 };
+const MEDIA_OFF = new Set(['off', 'standby', 'unavailable', 'unknown']);
+const MEDIA_ICON = { tv: 'mdi:television', speaker: 'mdi:speaker', receiver: 'mdi:audio-video' };
+const REMOTE_CARD = 'glass-tv-remote-card';   // TV Remote Card (xT4nk/HA-TV-Remote-Card), when installed
 
 export const DeviceTiles = Base => class extends Base {
   // ------------------------------------------------------------ HOOKS
@@ -233,8 +277,12 @@ export const DeviceTiles = Base => class extends Base {
   /** HOOK: lights shown and driven as one: { name, icon, entities: [...] } or null. */
   deviceGroup(id) { return null; }   // eslint-disable-line no-unused-vars
 
+  /** HOOK: the TV Remote Card config for a media player ({ remote, …its options }) or null. With a config and
+   *  the card installed, the media popup gets a Remote tab with that card in it. */
+  mediaRemote(id) { return null; }   // eslint-disable-line no-unused-vars
+
   // ------------------------------------------------------------ public
-  /** A tile for an entity (light, cover, climate, switch), or null when the domain has none. Returns an element with
+  /** A tile for an entity (light, cover, climate, switch, media player), or null when the domain has none. Returns an element with
    *  a `hass` setter; the host pushes every hass update to it. */
   createDeviceTile(id) {
     const dom = id.split('.')[0];
@@ -247,12 +295,13 @@ export const DeviceTiles = Base => class extends Base {
     } else if (dom === 'cover') t = this._dtCoverTile(id);
     else if (dom === 'climate') t = this._dtClimateTile(id);
     else if (dom === 'switch') t = this._dtSwitchTile(id);
+    else if (dom === 'media_player') t = this._dtMediaTile(id);
     if (!t) return null;
     Object.defineProperty(t.cell, 'hass', { configurable: true, set: () => t.update() });
     return t.cell;
   }
 
-  /** Opens the popup of an entity (light, cover, climate, switch); other domains, and plain on/off lights, get more-info. */
+  /** Opens the popup of an entity (light, cover, climate, switch, media player); other domains, and plain on/off lights, get more-info. */
   openDevicePopup(id) {
     const h = this._hass, dom = id.split('.')[0];
     if (!h || !h.states[id]) { this._dtMoreInfo(id); return; }
@@ -266,8 +315,9 @@ export const DeviceTiles = Base => class extends Base {
         return;
       }
       this._dtShowPopup(target.rep, card => this._dtLightPopup(target, card), () => this._dtWarnFor(target.ids));
-    } else if (dom === 'cover' || dom === 'climate' || dom === 'switch') {
-      const build = { cover: this._dtCoverPopup, climate: this._dtClimatePopup, switch: this._dtSwitchPopup }[dom];
+    } else if (dom === 'cover' || dom === 'climate' || dom === 'switch' || dom === 'media_player') {
+      const build = { cover: this._dtCoverPopup, climate: this._dtClimatePopup, switch: this._dtSwitchPopup,
+        media_player: this._dtMediaPopup }[dom];
       this._dtShowPopup(id, card => build.call(this, id, card), () => this._dtWarnFor([id]));
     } else this._dtMoreInfo(id);
   }
@@ -1102,6 +1152,237 @@ export const DeviceTiles = Base => class extends Base {
       vv.textContent = this._dtLabel(on ? 'switch_on' : 'switch_off', st);
       sm.textContent = this._dtT(on ? 'tap_to_turn_off' : 'tap_to_turn_on');
       tg.classList.toggle('act', on);
+    };
+  }
+
+  // ------------------------------------------------------------ media players
+  _dtMediaOn(st) { return !!st && !MEDIA_OFF.has(st.state); }
+  _dtMediaHas(st, bits) { return !!st && ((st.attributes.supported_features || 0) & bits) !== 0; }
+  _dtMediaIcon(st) { return st.attributes.icon || MEDIA_ICON[st.attributes.device_class] || 'mdi:cast'; }
+  /** The state's name: the card's word for the known states (getText), else Home Assistant's. */
+  _dtMediaLabel(st) {
+    const key = 'media_' + st.state;
+    if (key in DEVICE_TEXT) return this._dtLabel(key, st);
+    try { if (this._hass.formatEntityState) return this._hass.formatEntityState(st); } catch (e) { /* raw below */ }
+    return st.state;
+  }
+  /** What is playing: { title, who } (who = artist or series), or null. */
+  _dtMediaTrack(st) {
+    const a = st.attributes;
+    if (!this._dtMediaOn(st) || !a.media_title) return null;
+    return { title: String(a.media_title), who: a.media_artist || a.media_album_artist || a.media_series_title || '' };
+  }
+  /** Power, play/pause, mute, previous, next, stop, volume up/down; optimistic where the result is known. */
+  _dtMediaAction(id, a) {
+    const st = this._dtSt(id);
+    if (!st) return;
+    const e = { entity_id: id }, on = this._dtMediaOn(st);
+    if (a === 'power') {
+      if (on && this._dtMediaHas(st, MP.TURN_OFF)) this._dtCmd('media_player', 'turn_off', e, { state: 'off' }, 10000);
+      else if (!on && this._dtMediaHas(st, MP.TURN_ON)) this._dtCmd('media_player', 'turn_on', e, { state: 'on' }, 10000);
+      else this._dtSvc('media_player', 'toggle', e);
+    } else if (a === 'play') {
+      const next = st.state === 'playing' ? 'paused' : st.state === 'paused' ? 'playing' : null;
+      this._dtCmd('media_player', 'media_play_pause', e, next && { state: next }, 8000);
+    } else if (a === 'mute') {
+      const m = !st.attributes.is_volume_muted;
+      this._dtCmd('media_player', 'volume_mute', { ...e, is_volume_muted: m }, { attributes: { is_volume_muted: m } }, 8000);
+    } else {
+      const svc = { prev: 'media_previous_track', next: 'media_next_track', stop: 'media_stop',
+        vup: 'volume_up', vdn: 'volume_down' }[a];
+      if (svc) this._dtSvc('media_player', svc, e);
+    }
+  }
+  _dtMediaVolume(id, f) {
+    const v = Math.round(f * 100) / 100;
+    this._dtCmd('media_player', 'volume_set', { entity_id: id, volume_level: v }, { attributes: { volume_level: v } }, 5000);
+  }
+  _dtMediaSource(id, source) {
+    this._dtCmd('media_player', 'select_source', { entity_id: id, source }, { attributes: { source } }, 10000);
+  }
+
+  _dtMediaTile(id) {
+    const cell = document.createElement('div');
+    cell.className = 'wide';
+    const el = document.createElement('div');
+    el.className = 'ct media';
+    el.innerHTML = `<div class="ctr">
+        <div class="cic"><ha-icon icon="mdi:cast"></ha-icon></div>
+        <div class="cmeta"><div class="cnm"></div><div class="cstt"></div></div>
+        <ha-icon class="alert" icon="mdi:alert" hidden></ha-icon>
+      </div>
+      <div class="cb">
+        <button data-a="power"><ha-icon icon="mdi:power"></ha-icon></button>
+        <button data-a="play"><ha-icon icon="mdi:play"></ha-icon></button>
+        <button data-a="mute"><ha-icon icon="mdi:volume-high"></ha-icon></button>
+      </div>`;
+    cell.appendChild(el);
+    const q = sel => el.querySelector(sel);
+    const nm = q('.cnm'), stt = q('.cstt'), ic = q('.cic ha-icon'), alert = q('.alert'), row = q('.cb'),
+      bPow = q('[data-a=power]'), bPlay = q('[data-a=play]'), bMute = q('[data-a=mute]');
+    bPow.setAttribute('aria-label', this._dtT('toggle'));
+    bPlay.setAttribute('aria-label', this._dtT('play_pause'));
+    bMute.setAttribute('aria-label', this._dtT('mute'));
+    el.addEventListener('click', () => this.openDevicePopup(id));
+    for (const b of [bPow, bPlay, bMute]) b.addEventListener('click', e => {
+      e.stopPropagation(); this._dtPress(b); this._dtMediaAction(id, b.dataset.a);
+    });
+    const update = () => {
+      const st = this._dtSt(id);
+      if (!st) return;
+      const a = st.attributes, on = this._dtMediaOn(st), track = this._dtMediaTrack(st);
+      el.classList.toggle('on', on);
+      nm.textContent = a.friendly_name || id;
+      ic.setAttribute('icon', this._dtMediaIcon(st));
+      const where = a.source || a.app_name;
+      stt.textContent = track ? [track.title, track.who].filter(Boolean).join(' · ')
+        : [this._dtMediaLabel(st), on && where].filter(Boolean).join(' · ');
+      // only the buttons the player has; play and mute wait for it to be on
+      bPow.hidden = !this._dtMediaHas(st, MP.TURN_ON | MP.TURN_OFF);
+      bPow.classList.toggle('act', on);
+      bPlay.hidden = !this._dtMediaHas(st, MP.PLAY | MP.PAUSE);
+      bPlay.disabled = !on;
+      bPlay.querySelector('ha-icon').setAttribute('icon', st.state === 'playing' ? 'mdi:pause' : 'mdi:play');
+      bMute.hidden = !this._dtMediaHas(st, MP.VOLUME_MUTE);
+      bMute.disabled = !on;
+      bMute.classList.toggle('act', !!a.is_volume_muted);
+      bMute.querySelector('ha-icon').setAttribute('icon', a.is_volume_muted ? 'mdi:volume-off' : 'mdi:volume-high');
+      row.hidden = bPow.hidden && bPlay.hidden && bMute.hidden;
+      const ws = this._dtWarnFor([id]);
+      alert.hidden = !ws.length; alert.title = ws.join(' · ');
+    };
+    return { cell, update };
+  }
+
+  /** Media view (now playing, transport, volume, sources) and, with mediaRemote(id) and the TV Remote Card
+   *  installed, a Remote tab with that card in it. */
+  _dtMediaPopup(id, card) {
+    const acts = this._dtPopHeader(card, id).querySelector('.ca');
+    const pw = document.createElement('button');
+    pw.dataset.a = 'power';
+    pw.setAttribute('aria-label', this._dtT('toggle'));
+    pw.innerHTML = '<ha-icon icon="mdi:power"></ha-icon>';
+    acts.insertBefore(pw, acts.firstChild);
+    pw.onclick = () => this._dtMediaAction(id, 'power');
+
+    let rc = null;
+    const rcfg = this.mediaRemote(id);
+    if (rcfg && customElements.get(REMOTE_CARD)) {
+      try { rc = document.createElement(REMOTE_CARD); rc.setConfig({ media_player: id, ...rcfg }); }
+      catch (e) { console.warn('floorplan-3d-card: TV Remote Card config', e); rc = null; }
+    }
+    const b = document.createElement('div');
+    b.className = 'cpb';
+    b.innerHTML = `
+      ${rc ? '<div class="cseg amber mtabs"><button data-tab="remote"></button><button data-tab="media"></button></div><div class="mview mremote"></div>' : ''}
+      <div class="mview mmedia">
+        <div class="mart"><img alt="" hidden><ha-icon icon="mdi:cast"></ha-icon></div>
+        <div class="mnow"><div class="mt"></div><div class="ms"></div></div>
+        <button class="bigtog mpow"><ha-icon icon="mdi:power"></ha-icon></button>
+        <div class="cbtns mtr">
+          <button data-a="prev"><ha-icon icon="mdi:skip-previous"></ha-icon></button>
+          <button data-a="play"><ha-icon icon="mdi:play"></ha-icon></button>
+          <button data-a="next"><ha-icon icon="mdi:skip-next"></ha-icon></button>
+          <button data-a="stop"><ha-icon icon="mdi:stop"></ha-icon></button>
+        </div>
+        <div class="mvol">
+          <button data-a="vdn"><ha-icon icon="mdi:volume-minus"></ha-icon></button>
+          <div class="vbar"><i></i><span></span></div>
+          <button data-a="vup"><ha-icon icon="mdi:volume-plus"></ha-icon></button>
+          <button data-a="mute"><ha-icon icon="mdi:volume-high"></ha-icon></button>
+        </div>
+        <div class="msrc"></div>
+      </div>`;
+    card.appendChild(b);
+    const q = sel => b.querySelector(sel);
+    const media = q('.mmedia'), art = q('.mart'), img = art.querySelector('img'), artIc = art.querySelector('ha-icon'),
+      mt = q('.mnow .mt'), ms = q('.mnow .ms'), bigPow = q('.mpow'), tr = q('.mtr'), vol = q('.mvol'),
+      vbar = q('.vbar'), vfill = vbar.querySelector('i'), vpct = vbar.querySelector('span'), src = q('.msrc');
+    const btn = a => b.querySelector(`.mmedia [data-a=${a}]`);
+    const labels = { prev: 'previous', play: 'play_pause', next: 'next', stop: 'stop', vdn: 'volume_down',
+      vup: 'volume_up', mute: 'mute' };
+    for (const a in labels) {
+      const x = btn(a);
+      x.setAttribute('aria-label', this._dtT(labels[a]));
+      x.onclick = () => this._dtMediaAction(id, a);
+    }
+    bigPow.setAttribute('aria-label', this._dtT('toggle'));
+    bigPow.onclick = () => this._dtMediaAction(id, 'power');
+    vbar.setAttribute('aria-label', this._dtT('volume'));
+    this._dtTrack(vbar, 'x',
+      f => { vfill.style.width = (f * 100) + '%'; vpct.textContent = Math.round(f * 100) + '%'; },
+      f => this._dtMediaVolume(id, f));
+    img.onerror = () => { img.hidden = true; artIc.hidden = false; };
+
+    if (rc) {                                   // tabs: the remote first, the last one chosen is remembered
+      q('.mremote').appendChild(rc);
+      const tabs = b.querySelectorAll('.mtabs button');
+      tabs[0].textContent = this._dtT('tab_remote');
+      tabs[1].textContent = this._dtT('tab_media');
+      this._dtMediaTabs = this._dtMediaTabs || {};
+      const show = tab => {
+        this._dtMediaTabs[id] = tab;
+        q('.mremote').hidden = tab !== 'remote';
+        media.hidden = tab !== 'media';
+        tabs.forEach(x => x.classList.toggle('act', x.dataset.tab === tab));
+      };
+      tabs.forEach(x => { x.onclick = () => show(x.dataset.tab); });
+      show(this._dtMediaTabs[id] || 'remote');
+    }
+
+    let srcKey = null;
+    return () => {
+      const st = this._dtSt(id);
+      if (!st) return;
+      const a = st.attributes, on = this._dtMediaOn(st), track = this._dtMediaTrack(st);
+      if (rc) rc.hass = this._hass;
+      pw.hidden = !this._dtMediaHas(st, MP.TURN_ON | MP.TURN_OFF);
+      pw.classList.toggle('act', on);
+      // now playing: artwork (the local copy when Home Assistant has one), title, artist / source / state
+      const pic = on && (a.entity_picture_local || a.entity_picture);
+      const url = pic ? (this._hass.hassUrl ? this._hass.hassUrl(pic) : pic) : '';
+      if (img._url !== url) { img._url = url; if (url) img.src = url; img.hidden = !url; artIc.hidden = !!url; }
+      artIc.setAttribute('icon', this._dtMediaIcon(st));
+      art.classList.toggle('on', on);
+      const where = a.source || a.app_name || '', label = this._dtMediaLabel(st);
+      if (track) { mt.textContent = track.title; ms.textContent = [track.who, where].filter(Boolean).join(' · '); }
+      else { mt.textContent = on && where ? where : label; ms.textContent = on && where ? label : ''; }
+      // off: only the big power button; on: the controls the player has
+      bigPow.hidden = on || pw.hidden;
+      const has = bit => on && this._dtMediaHas(st, bit);
+      btn('prev').hidden = !has(MP.PREVIOUS);
+      btn('next').hidden = !has(MP.NEXT);
+      btn('stop').hidden = !has(MP.STOP);
+      btn('play').hidden = !has(MP.PLAY | MP.PAUSE);
+      btn('play').querySelector('ha-icon').setAttribute('icon', st.state === 'playing' ? 'mdi:pause' : 'mdi:play');
+      tr.hidden = ['prev', 'next', 'stop', 'play'].every(x => btn(x).hidden);
+      vbar.hidden = !has(MP.VOLUME_SET);
+      btn('vdn').hidden = btn('vup').hidden = !has(MP.VOLUME_STEP | MP.VOLUME_SET);
+      btn('mute').hidden = !has(MP.VOLUME_MUTE);
+      btn('mute').classList.toggle('act', !!a.is_volume_muted);
+      btn('mute').querySelector('ha-icon').setAttribute('icon', a.is_volume_muted ? 'mdi:volume-off' : 'mdi:volume-high');
+      vol.hidden = vbar.hidden && btn('vup').hidden && btn('mute').hidden;
+      if (!vbar._drag) {
+        const v = typeof a.volume_level === 'number' ? Math.round(a.volume_level * 100) : 0;
+        vfill.style.width = v + '%';
+        vpct.textContent = a.is_volume_muted ? this._dtT('muted') : v + '%';
+      }
+      vbar.classList.toggle('muted', !!a.is_volume_muted);
+      // sources: rebuilt only when the list changes
+      const list = has(MP.SELECT_SOURCE) && Array.isArray(a.source_list) ? a.source_list : [];
+      const key = JSON.stringify(list);
+      if (key !== srcKey) {
+        srcKey = key;
+        src.innerHTML = '';
+        for (const s of list) {
+          const x = document.createElement('button');
+          x.textContent = s; x.title = s; x.dataset.src = s;
+          x.onclick = () => this._dtMediaSource(id, s);
+          src.appendChild(x);
+        }
+      }
+      src.hidden = !list.length;
+      src.querySelectorAll('button').forEach(x => x.classList.toggle('act', x.dataset.src === a.source));
     };
   }
 };

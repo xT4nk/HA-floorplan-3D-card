@@ -482,6 +482,148 @@ test('switch: toggle on the tile, popup with the big button', async () => {
   assert.deepEqual(h.calls.pop(), ['switch', 'turn_on', { entity_id: 'switch.fan' }]);
 });
 
+// ---------------------------------------------------------------- media players (0.4.2)
+const MPF = { PAUSE: 1, VOLUME_SET: 4, VOLUME_MUTE: 8, PREVIOUS: 16, NEXT: 32, TURN_ON: 128, TURN_OFF: 256,
+  VOLUME_STEP: 1024, SELECT_SOURCE: 2048, STOP: 4096, PLAY: 16384 };
+const ALL_MP = Object.values(MPF).reduce((a, b) => a | b, 0);
+function mediaHass(tv = {}) {
+  const h = panelHass();
+  const add = (id, state, attributes) => {
+    h.states[id] = { entity_id: id, state, attributes };
+    h.entities[id] = { entity_id: id, area_id: 'living_room' };
+  };
+  add('media_player.tv', tv.state || 'playing', { friendly_name: 'TV', device_class: 'tv', supported_features: ALL_MP,
+    media_title: 'Film', media_artist: 'Someone', source: 'HDMI 1', source_list: ['HDMI 1', 'Netflix'],
+    volume_level: 0.3, is_volume_muted: false, entity_picture: '/api/media_player_proxy/media_player.tv?token=x',
+    ...tv.attributes });
+  add('media_player.speaker', 'idle', { friendly_name: 'Speaker', device_class: 'speaker',
+    supported_features: MPF.PLAY | MPF.PAUSE | MPF.VOLUME_SET });
+  return h;
+}
+
+test('media tile: what is playing, only the buttons the player has, optimistic power and mute', async () => {
+  const el = mount();
+  const h = mediaHass();
+  el.hass = h;
+  el.selectRoom('living');
+  await tick(); await tick();
+  const tiles = el.shadowRoot.querySelectorAll('#pList .ct.media');
+  assert.equal(tiles.length, 2);
+  const [tv, sp] = tiles[0].querySelector('.cnm').textContent === 'TV' ? tiles : [tiles[1], tiles[0]];
+  assert.ok(tv.parentNode.classList.contains('wide'));
+  assert.equal(tv.querySelector('.cstt').textContent, 'Film · Someone');
+  assert.equal(tv.querySelector('.cic ha-icon').getAttribute('icon'), 'mdi:television');
+  assert.equal(tv.querySelector('[data-a=play] ha-icon').getAttribute('icon'), 'mdi:pause');
+  assert.equal(sp.querySelector('.cstt').textContent, 'fmt:idle');
+  assert.equal(sp.querySelector('[data-a=power]').hidden, true);                 // no turn_on / turn_off
+  assert.equal(sp.querySelector('[data-a=mute]').hidden, true);
+  assert.equal(sp.querySelector('[data-a=play]').hidden, false);
+  tv.querySelector('[data-a=mute]').dispatchEvent(new Event('click'));
+  assert.deepEqual(h.calls.pop(), ['media_player', 'volume_mute', { entity_id: 'media_player.tv', is_volume_muted: true }]);
+  assert.ok(tv.querySelector('[data-a=mute]').classList.contains('act'));        // optimistic
+  tv.querySelector('[data-a=play]').dispatchEvent(new Event('click'));
+  assert.deepEqual(h.calls.pop(), ['media_player', 'media_play_pause', { entity_id: 'media_player.tv' }]);
+  assert.equal(tv.querySelector('[data-a=play] ha-icon').getAttribute('icon'), 'mdi:play');
+  tv.querySelector('[data-a=power]').dispatchEvent(new Event('click'));
+  assert.deepEqual(h.calls.pop(), ['media_player', 'turn_off', { entity_id: 'media_player.tv' }]);
+  assert.equal(tv.querySelector('.cstt').textContent, 'fmt:off');
+  assert.equal(tv.querySelector('[data-a=play]').disabled, true);
+});
+
+test('media popup: now playing, controls by supported_features, volume, sources as text, off = big power', () => {
+  const el = mount();
+  const h = mediaHass({ attributes: { source_list: ['HDMI 1', '<img src=x onerror=alert(1)>'] } });
+  h.hassUrl = p => 'http://ha.test' + p;
+  el.hass = h;
+  el.openDevicePopup('media_player.tv');
+  const pop = el.shadowRoot.getElementById('fpPop');
+  assert.equal(pop.querySelector('.mtabs'), null);                               // no media_remotes: no tabs
+  assert.equal(pop.querySelector('.mnow .mt').textContent, 'Film');
+  assert.equal(pop.querySelector('.mnow .ms').textContent, 'Someone · HDMI 1');
+  assert.equal(pop.querySelector('.mart img').src, 'http://ha.test/api/media_player_proxy/media_player.tv?token=x');
+  assert.equal(pop.querySelector('.mpow').hidden, true);
+  assert.equal(pop.querySelector('.vbar span').textContent, '30%');
+  pop.querySelector('.mmedia [data-a=next]').onclick();
+  assert.deepEqual(h.calls.pop(), ['media_player', 'media_next_track', { entity_id: 'media_player.tv' }]);
+  pop.querySelector('.mmedia [data-a=vup]').onclick();
+  assert.deepEqual(h.calls.pop(), ['media_player', 'volume_up', { entity_id: 'media_player.tv' }]);
+  el._dtMediaVolume('media_player.tv', 0.555);
+  assert.deepEqual(h.calls.pop(), ['media_player', 'volume_set', { entity_id: 'media_player.tv', volume_level: 0.56 }]);
+  assert.equal(pop.querySelector('.vbar span').textContent, '56%');              // optimistic
+  const srcs = pop.querySelectorAll('.msrc button');
+  assert.deepEqual(srcs.map(b => b.textContent), ['HDMI 1', '<img src=x onerror=alert(1)>']);
+  assert.equal(pop.querySelectorAll('.msrc img').length, 0);                    // names are text, not HTML
+  assert.ok(srcs[0].classList.contains('act'));
+  srcs[1].onclick();
+  assert.deepEqual(h.calls.pop(), ['media_player', 'select_source', { entity_id: 'media_player.tv', source: '<img src=x onerror=alert(1)>' }]);
+  assert.ok(pop.querySelectorAll('.msrc button')[1].classList.contains('act'));
+  // turned off: only the big power button, the title is the state
+  const h2 = mediaHass({ state: 'off' });
+  el.hass = h2;
+  assert.equal(pop.querySelector('.mpow').hidden, false);
+  assert.equal(pop.querySelector('.mtr').hidden, true);
+  assert.equal(pop.querySelector('.mvol').hidden, true);
+  assert.equal(pop.querySelector('.msrc').hidden, true);
+  assert.equal(pop.querySelector('.mnow .mt').textContent, 'fmt:off');
+  assert.equal(pop.querySelector('.mart img').hidden, true);
+  pop.querySelector('.mpow').onclick();
+  assert.deepEqual(h2.calls.pop(), ['media_player', 'turn_on', { entity_id: 'media_player.tv' }]);
+  // a player with few features: no transport row, only the volume bar
+  el.openDevicePopup('media_player.speaker');
+  assert.equal(pop.querySelector('.mmedia [data-a=play]').hidden, false);
+  assert.equal(pop.querySelector('.mmedia [data-a=next]').hidden, true);
+  assert.equal(pop.querySelector('.vbar').hidden, false);
+  assert.equal(pop.querySelector('.mmedia [data-a=vup]').hidden, false);                // volume_up works with volume_set
+  assert.equal(pop.querySelector('.mmedia [data-a=mute]').hidden, true);
+  assert.equal(pop.querySelector('.ca [data-a=power]').hidden, true);
+});
+
+test('media popup: Remote tab with the TV Remote Card only when installed and configured', () => {
+  const cfg = { media_remotes: [{ media_player: 'media_player.tv', remote: 'remote.tv', name: 'Living TV' }] };
+  let el = mount(Floorplan3DCard, cfg);
+  el.hass = mediaHass();
+  el.openDevicePopup('media_player.tv');
+  let pop = el.shadowRoot.getElementById('fpPop');
+  assert.equal(pop.querySelector('.mtabs'), null);                               // card not installed
+  class FakeRemote extends HTMLElement {
+    setConfig(c) { if (!c.remote) throw new Error('remote'); this.cfg = c; }
+    set hass(h) { this.got = h; }
+  }
+  customElements.define('glass-tv-remote-card', FakeRemote);
+  el.openDevicePopup('media_player.tv');
+  const rc = pop.querySelector('glass-tv-remote-card');
+  assert.deepEqual(rc.cfg, { media_player: 'media_player.tv', remote: 'remote.tv', name: 'Living TV' });
+  assert.deepEqual(pop.querySelectorAll('.mtabs button').map(b => b.textContent), ['Remote', 'Media']);
+  assert.equal(pop.querySelector('.mremote').hidden, false);                     // the remote first
+  assert.equal(pop.querySelector('.mmedia').hidden, true);
+  const h2 = mediaHass();
+  el.hass = h2;
+  assert.equal(rc.got, h2);                                                      // every hass update
+  pop.querySelectorAll('.mtabs button')[1].onclick();
+  assert.equal(pop.querySelector('.mmedia').hidden, false);
+  el.openDevicePopup('media_player.tv');                                         // the tab is remembered
+  assert.equal(pop.querySelector('.mremote').hidden, true);
+  el.openDevicePopup('media_player.speaker');                                    // not in media_remotes
+  assert.equal(pop.querySelector('.mtabs'), null);
+  // a config the remote card refuses: no tab, no crash
+  el = mount(Floorplan3DCard, { media_remotes: [{ media_player: 'media_player.tv' }] });
+  el.hass = mediaHass();
+  const warn = console.warn; console.warn = () => {};
+  el.openDevicePopup('media_player.tv');
+  console.warn = warn;
+  pop = el.shadowRoot.getElementById('fpPop');
+  assert.equal(pop.querySelector('.mtabs'), null);
+  assert.equal(pop.querySelector('.mnow .mt').textContent, 'Film');
+});
+
+test('config: media_remotes is checked', () => {
+  const el = document.createElement('floorplan-3d-card');
+  const base = JSON.parse(JSON.stringify(DEMO_PLAN));
+  assert.throws(() => el.setConfig({ ...base, media_remotes: { remote: 'remote.tv' } }), /media_remotes/);
+  assert.throws(() => el.setConfig({ ...base, media_remotes: [{ remote: 'remote.tv' }] }), /media_remotes/);
+  assert.throws(() => el.setConfig({ ...base, media_remotes: [{ media_player: 'remote.tv' }] }), /media_remotes/);
+});
+
 test('climate dial: dragging shows the value, the service goes when it settles and on release', () => {
   const el = mount();
   const h = climateHass();
