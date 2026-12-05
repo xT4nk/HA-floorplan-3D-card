@@ -14,6 +14,8 @@ Fixed
 - An open window seen while another room is in focus kept the wrong colour once back in the overview.
 - Devices whose state arrived late (Home Assistant still starting while the card was already open) were left
   out of the room panel, the room glow and the warnings until the page was reloaded.
+- A drag taken away by the system (a scroll or a gesture of the browser) left the brightness bar, the shutter
+  or the colour wheel stuck, still sending commands when the mouse moved.
 
 ## 0.4.0
 New

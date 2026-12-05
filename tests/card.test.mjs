@@ -533,3 +533,24 @@ test('climate: unknown is not remembered as the mode to turn back on in', () => 
   el._dtClimPower('climate.ac');
   assert.deepEqual(h2.calls.pop(), ['climate', 'turn_on', { entity_id: 'climate.ac' }]);
 });
+
+test('a drag taken away by the system: no command, no listeners left, the bar back to the real state', async () => {
+  const el = mount();
+  const h = panelHass();
+  h.states['light.living'].attributes.supported_color_modes = ['brightness'];
+  el.hass = h;
+  el.selectRoom('living');
+  await tick(); await tick();
+  const tile = el.shadowRoot.querySelectorAll('#pList .ct.light').find(t => t.querySelector('.cnm').textContent === 'light.living');
+  const bar = tile.querySelector('.cbar');
+  bar.clientWidth = 200; bar.clientHeight = 28;
+  const before = window.__windowListeners();
+  bar.dispatchEvent(new Event('pointerdown', { clientX: 150, clientY: 10 }));
+  assert.equal(bar.querySelector('span').textContent, '75%');
+  window.__fire('pointercancel', {});
+  assert.equal(window.__windowListeners(), before);
+  assert.equal(bar._drag, false);
+  assert.equal(bar.querySelector('span').textContent, '100%');                   // light.living: 255
+  window.__fire('pointermove', { clientX: 20, clientY: 10, preventDefault() {} });
+  assert.equal(h.calls.length, 0);
+});

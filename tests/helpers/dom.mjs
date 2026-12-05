@@ -187,5 +187,11 @@ export function install() {
     location: { origin: 'http://ha.test', href: 'http://ha.test/' }, history: { pushState() {}, replaceState() {} },
   });
   if (!globalThis.navigator) globalThis.navigator = { userAgent: 'node' };
+  // window listeners (pointermove / pointerup of the drags): window.__fire(type, event) calls them
+  const wl = {};
+  globalThis.addEventListener = (t, f) => { (wl[t] ||= []).push(f); };
+  globalThis.removeEventListener = (t, f) => { wl[t] = (wl[t] || []).filter(x => x !== f); };
+  globalThis.__fire = (t, e) => { for (const f of [...(wl[t] || [])]) f(e); };
+  globalThis.__windowListeners = () => Object.values(wl).reduce((n, a) => n + a.length, 0);
   return doc;
 }

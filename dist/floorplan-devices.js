@@ -384,14 +384,18 @@ export const DeviceTiles = Base => class extends Base {
       const n = Date.now();
       if (n - last > 150) { last = n; onCommit(f); }
     };
-    const up = e => {
-      if (!on) return;
-      on = false; el._drag = false; onCommit(calc(e));
+    const stop = () => {
+      on = false; el._drag = false;
       window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up);
+      window.removeEventListener('pointercancel', cancel);
     };
+    const up = e => { if (on) { stop(); onCommit(calc(e)); } };
+    // taken away by the system (a scroll, a gesture): no command, back to the real state
+    const cancel = () => { if (on) { stop(); this.refreshDevices(); } };
     el.addEventListener('pointerdown', e => {
       e.stopPropagation(); on = true; el._drag = true; onMove(calc(e));
       window.addEventListener('pointermove', move); window.addEventListener('pointerup', up);
+      window.addEventListener('pointercancel', cancel);
     });
   }
   /** "Command sent": a short pulse on the button. */
@@ -686,14 +690,17 @@ export const DeviceTiles = Base => class extends Base {
         const hue = setHue(e), n = Date.now();
         if (n - last > 150) { last = n; send(hue); }
       };
-      const up = e => {
-        if (!on) return;
-        on = false; wheel._drag = false; send(setHue(e));
+      const stop = () => {
+        on = false; wheel._drag = false;
         window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up);
+        window.removeEventListener('pointercancel', cancel);
       };
+      const up = e => { if (on) { stop(); send(setHue(e)); } };
+      const cancel = () => { if (on) { stop(); this.refreshDevices(); } };
       wheel.addEventListener('pointerdown', e => {
         e.stopPropagation(); on = true; wheel._drag = true; setHue(e);
         window.addEventListener('pointermove', move); window.addEventListener('pointerup', up);
+        window.addEventListener('pointercancel', cancel);
       });
       b.querySelectorAll('.cdot').forEach(d => {
         d.onclick = () => this._dtSvc('light', 'turn_on', { entity_id: ids, rgb_color: d.dataset.rgb.split(',').map(Number) });
