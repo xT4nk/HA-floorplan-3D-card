@@ -768,6 +768,8 @@ export const DeviceTiles = Base => class extends Base {
     try { localStorage.setItem(LAST_MODE + id, mode); } catch (e) { /* private mode */ }
     return mode;
   }
+  /** A mode worth remembering: one of the climate's modes, not off (unknown, unavailable are not modes). */
+  _dtRealMode(st) { return st.state !== 'off' && (st.attributes.hvac_modes || []).includes(st.state); }
   /** Whole degrees, inside the climate's range; optimistic. */
   _dtClimTo(id, t) {
     const a = this._dtSt(id).attributes, min = a.min_temp ?? 16, max = a.max_temp ?? 30;
@@ -782,7 +784,7 @@ export const DeviceTiles = Base => class extends Base {
     const st = this._dtSt(id);
     if (st.state !== 'off') { this._dtCmd('climate', 'set_hvac_mode', { entity_id: id, hvac_mode: 'off' }, { state: 'off' }); return; }
     const last = this._dtLastMode(id);
-    if (last && last !== 'off') this._dtCmd('climate', 'set_hvac_mode', { entity_id: id, hvac_mode: last }, { state: last });
+    if (last && last !== 'off' && (st.attributes.hvac_modes || []).includes(last)) this._dtCmd('climate', 'set_hvac_mode', { entity_id: id, hvac_mode: last }, { state: last });
     else {
       const mode = (st.attributes.hvac_modes || []).find(m => m !== 'off') || 'auto';
       this._dtCmd('climate', 'turn_on', { entity_id: id }, { state: mode });
@@ -843,8 +845,8 @@ export const DeviceTiles = Base => class extends Base {
     const update = () => {
       const st = this._dtSt(id);
       if (!st) return;
-      const a = st.attributes, mode = st.state, off = mode === 'off' || mode === 'unavailable';
-      if (!off) this._dtLastMode(id, mode);
+      const a = st.attributes, mode = st.state, off = ['off', 'unavailable', 'unknown'].includes(mode);
+      if (this._dtRealMode(st)) this._dtLastMode(id, mode);
       el.classList.toggle('on', !off);
       el.classList.toggle('cool', ['cool', 'fan_only', 'dry', 'auto'].includes(mode));
       el.classList.toggle('heat', ['heat', 'heat_cool'].includes(mode));
@@ -978,7 +980,7 @@ export const DeviceTiles = Base => class extends Base {
       const st = this._dtSt(id);
       if (!st) return;
       const a = st.attributes, mode = st.state, m = this._dtHvac(st, mode);
-      if (mode !== 'off' && mode !== 'unavailable') this._dtLastMode(id, mode);
+      if (this._dtRealMode(st)) this._dtLastMode(id, mode);
       const t = typeof a.temperature === 'number' ? a.temperature : a.current_temperature || 22;
       const an = ang(t), idx = Math.round((an - START) / SWEEP * (tks.length - 1));
       for (let i = 0; i < tks.length; i++) tks[i].setAttribute('stroke', i <= idx ? m.col[0] : 'rgba(255,255,255,.13)');

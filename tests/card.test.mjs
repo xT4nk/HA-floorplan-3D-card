@@ -516,3 +516,20 @@ test('area entities whose state arrives later (Home Assistant restarting) still 
   el.hass = { ...h, states: { ...h.states, 'light.late': { entity_id: 'light.late', state: 'on', attributes: {} } } };
   assert.ok(el.areaEntities(room).includes('light.late'));                       // same registry, new state
 });
+
+test('climate: unknown is not remembered as the mode to turn back on in', () => {
+  localStorage.removeItem('floorplan-3d-card:climate:climate.ac');               // left by the tests above
+  const el = mount();
+  const h = climateHass(); h.states['climate.ac'].state = 'unknown';
+  el.hass = h;
+  el.selectRoom('living');
+  el.openDevicePopup('climate.ac');
+  const h2 = climateHass();                                         // off again
+  el.hass = h2;
+  el._dtClimPower('climate.ac');
+  assert.deepEqual(h2.calls.pop(), ['climate', 'turn_on', { entity_id: 'climate.ac' }]);
+  localStorage.setItem('floorplan-3d-card:climate:climate.ac', 'unknown');   // stored by 0.4.1 before the fix
+  el._dtModes = {}; el._dtOptClear('climate.ac');                               // fresh page, still off
+  el._dtClimPower('climate.ac');
+  assert.deepEqual(h2.calls.pop(), ['climate', 'turn_on', { entity_id: 'climate.ac' }]);
+});
