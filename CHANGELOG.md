@@ -22,6 +22,8 @@ Fixed
 - After a change of theme (sunset with `theme: sun`) the faded rooms kept the colours of the old theme.
 - Dragging the shutter in its popup sent a new position several times a second, restarting the motor: now one
   position, on release.
+- A light group whose first light was off showed "On · 0%": brightness and colour now come from the first
+  light that is on.
 
 ## 0.4.0
 New

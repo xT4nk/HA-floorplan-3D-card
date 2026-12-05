@@ -351,6 +351,11 @@ export const DeviceTiles = Base => class extends Base {
   }
 
   // ------------------------------------------------------------ small helpers
+  /** The first light of a group that is on (null: all off). */
+  _dtLit(ids) {
+    for (const i of ids) { const s = this._hass.states[i]; if (s && s.state === 'on') return s; }
+    return null;
+  }
   _dtDimmable(st) {
     const m = (st && st.attributes.supported_color_modes) || [];
     return m.some(x => x !== 'onoff');
@@ -485,15 +490,15 @@ export const DeviceTiles = Base => class extends Base {
     const update = () => {
       const st = this._hass && this._hass.states[rep];
       if (!st) return;
-      const on = anyOn(), dim = this._dtDimmable(st);
+      const on = anyOn(), dim = this._dtDimmable(st), lit = this._dtLit(ids) || st;   // a group: its first light on
       el.classList.toggle('on', on);
       nm.textContent = target.name || st.attributes.friendly_name || rep;
       ic.setAttribute('icon', target.icon || st.attributes.icon || 'mdi:lightbulb');
-      this._dtTint(cic, ic, on ? st.attributes.rgb_color : null);
+      this._dtTint(cic, ic, on ? lit.attributes.rgb_color : null);
       const word = this._dtLabel(on ? 'light_on' : 'light_off', { ...st, state: on ? 'on' : 'off' });
       bar.hidden = !dim;
       if (dim) {
-        const b = on ? Math.round(((st.attributes.brightness || 0) / 255) * 100) : 0;
+        const b = on ? Math.round(((lit.attributes.brightness || 0) / 255) * 100) : 0;
         if (!bar._drag) { fill.style.width = b + '%'; pct.textContent = on ? b + '%' : '—'; }
         stt.textContent = on ? this._dtT('light_on_pct', { state: word, pct: b }) : word;
       } else stt.textContent = word;
@@ -708,7 +713,7 @@ export const DeviceTiles = Base => class extends Base {
     return () => {
       const st = this._hass && this._hass.states[rep];
       if (!st) return;
-      const a = st.attributes, on = anyOn();
+      const a = (this._dtLit(ids) || st).attributes, on = anyOn();
       const bp = on ? Math.round(((a.brightness || 0) / 255) * 100) : 0;
       vv.textContent = dim ? bp + '%' : (on ? 'On' : 'Off');
       sm.textContent = this._dtLabel(on ? 'light_on' : 'light_off', { ...st, state: on ? 'on' : 'off' });

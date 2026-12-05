@@ -585,3 +585,17 @@ test('shutter dragged in the popup: one command, on release', () => {
   window.__fire('pointerup', { clientX: 50, clientY: 125 });
   assert.deepEqual(h.calls, [['cover', 'set_cover_position', { entity_id: 'cover.living', position: 50 }]]);
 });
+
+test('light group: brightness and colour from the first light that is on', async () => {
+  const el = mount(Floorplan3DCard, { light_groups: [{ name: 'Lamps', entities: ['light.lamp', 'light.living'] }] });
+  const h = panelHass();
+  h.states['light.lamp'].attributes.supported_color_modes = ['brightness'];      // the first one is off
+  h.states['light.living'].attributes = { brightness: 128, supported_color_modes: ['brightness'] };
+  el.hass = h;
+  el.selectRoom('living');
+  await tick(); await tick();
+  const t = el.shadowRoot.querySelector('#pList .ct.light');
+  assert.equal(t.querySelector('.cnm').textContent, 'Lamps');
+  assert.equal(t.querySelector('.cbar span').textContent, '50%');
+  assert.equal(t.querySelector('.cstt').textContent, 'fmt:on · 50%');
+});
