@@ -189,6 +189,12 @@ export function normalizeConfig(config) {
       raw: o,
     };
   });
+  // two openings with one id would share one state in the scene: only one of them would follow its entity
+  const seen = new Set();
+  for (const o of openings) {
+    if (seen.has(String(o.id))) fail(`duplicate opening id "${o.id}"`);
+    seen.add(String(o.id));
+  }
 
   return { options: opt, rooms, openings, bbox: bbox(rooms.flatMap(r => r.poly)) };
 }

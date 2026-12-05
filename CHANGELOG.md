@@ -25,6 +25,8 @@ Fixed
 - A light group whose first light was off showed "On · 0%": brightness and colour now come from the first
   light that is on.
 - A device popup stayed open after a change of the card's config.
+- Two openings with the same `id` are refused with a clear error (before, only one of them followed its cover
+  or contact).
 
 ## 0.4.0
 New

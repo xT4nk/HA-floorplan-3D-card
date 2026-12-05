@@ -123,3 +123,13 @@ test('part_of and railing are validated', () => {
   const m = normalizeConfig(DEMO_PLAN);
   assert.equal(m.rooms.find(r => r.id === 'balcony').part_of, 'living');
 });
+
+test('duplicate opening ids are refused (also against the automatic ones)', () => {
+  const rooms = [{ id: 'a', rect: [0, 0, 400, 300] }];
+  assert.throws(() => normalizeConfig({ rooms, openings: [
+    { id: 'w', type: 'window', at: [100, 0] }, { id: 'w', type: 'window', at: [300, 0] }] }), /duplicate opening id "w"/);
+  assert.throws(() => normalizeConfig({ rooms, openings: [
+    { type: 'window', at: [100, 0] }, { id: 'window_1', type: 'window', at: [300, 0] }] }), /duplicate opening id/);
+  assert.doesNotThrow(() => normalizeConfig({ rooms, openings: [
+    { type: 'window', at: [100, 0] }, { type: 'window', at: [300, 0] }] }));
+});
