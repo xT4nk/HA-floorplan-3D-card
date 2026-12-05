@@ -220,6 +220,7 @@ const HVAC_ORDER = ['off', 'auto', 'cool', 'dry', 'fan_only', 'heat_cool', 'heat
 const LAST_MODE = 'floorplan-3d-card:climate:';   // localStorage: the mode to turn a climate back on in
 // filter hours (a sensor of the same device with "filter" in its id and unit h): bar scale and thresholds
 const FILTER = { max: 500, warn: 150, crit: 50 };
+const DIAL_MS = 600;   // climate dial: at most one set_temperature this often while dragging
 
 export const DeviceTiles = Base => class extends Base {
   // ------------------------------------------------------------ HOOKS
@@ -912,18 +913,38 @@ export const DeviceTiles = Base => class extends Base {
     const range = () => { const a = this._dtSt(id).attributes; return { min: a.min_temp ?? 16, max: a.max_temp ?? 30 }; };
     q('[data-a=dn]').onclick = () => this._dtClimStep(id, -1);
     q('[data-a=up]').onclick = () => this._dtClimStep(id, +1);
-    const fromPt = e => {
-      const r = dial.getBoundingClientRect();
-      let an = Math.atan2(e.clientX - (r.left + r.width / 2), -(e.clientY - (r.top + r.height / 2))) * 180 / Math.PI;
+    // whole degrees under the finger; strict (the first touch): null in the middle and in the gap at the bottom
+    const tempAt = (e, strict) => {
+      const r = dial.getBoundingClientRect(), dx = e.clientX - (r.left + r.width / 2), dy = e.clientY - (r.top + r.height / 2);
+      let an = Math.atan2(dx, -dy) * 180 / Math.PI;
+      if (strict && (Math.hypot(dx, dy) < r.width * 0.3 || an < START - 15 || an > START + SWEEP + 15)) return null;
       an = Math.max(START, Math.min(START + SWEEP, an));
       const { min, max } = range();
-      this._dtClimTo(id, min + (an - START) / SWEEP * (max - min));
+      return Math.max(min, Math.min(max, Math.round(min + (an - START) / SWEEP * (max - min))));
     };
-    let drag = false;
-    dial.addEventListener('pointerdown', e => { drag = true; try { dial.setPointerCapture(e.pointerId); } catch (_) { /* ok */ } fromPt(e); });
-    dial.addEventListener('pointermove', e => { if (drag) fromPt(e); });
-    dial.addEventListener('pointerup', () => { drag = false; });
-    dial.addEventListener('pointercancel', () => { drag = false; });
+    // while dragging the dial only shows the value; the service goes when the degree changes (at most every
+    // DIAL_MS) and on release: an IR climate beeps at every command, a cloud one has a rate limit
+    let drag = false, shown = null, sent = null, last = 0;
+    const show = t => { if (t !== shown) { shown = t; this._dtOptSet(id, { attributes: { temperature: t } }); } };
+    const commit = t => { if (t !== null && t !== sent) { sent = t; last = Date.now(); this._dtClimTo(id, t); } };
+    dial.addEventListener('pointerdown', e => {
+      const t = tempAt(e, true);
+      if (t === null) return;
+      drag = true; shown = null; last = Date.now(); sent = this._dtSt(id).attributes.temperature;
+      try { dial.setPointerCapture(e.pointerId); } catch (_) { /* ok */ }
+      show(t);
+    });
+    dial.addEventListener('pointermove', e => {
+      if (!drag) return;
+      show(tempAt(e, false));
+      if (Date.now() - last >= DIAL_MS) commit(shown);
+    });
+    dial.addEventListener('pointerup', () => { if (drag) { drag = false; commit(shown); } });
+    dial.addEventListener('pointercancel', () => {          // taken away by the system: back to the real state
+      if (!drag) return;
+      drag = false;
+      if (shown !== sent) this._dtOptClear(id);
+    });
     dial.addEventListener('keydown', e => {
       if (e.key === 'ArrowUp' || e.key === 'ArrowRight') { this._dtClimStep(id, +1); e.preventDefault(); }
       if (e.key === 'ArrowDown' || e.key === 'ArrowLeft') { this._dtClimStep(id, -1); e.preventDefault(); }

@@ -481,3 +481,27 @@ test('switch: toggle on the tile, popup with the big button', async () => {
   pop.querySelector('.bigtog').onclick();
   assert.deepEqual(h.calls.pop(), ['switch', 'turn_on', { entity_id: 'switch.fan' }]);
 });
+
+test('climate dial: dragging shows the value, the service goes when it settles and on release', () => {
+  const el = mount();
+  const h = climateHass();
+  el.hass = h;
+  el.openDevicePopup('climate.ac');
+  const dial = el.shadowRoot.querySelector('#fpPop .cdial');
+  dial.clientWidth = dial.clientHeight = 222;
+  const at = (type, x, y) => dial.dispatchEvent(new Event(type, { clientX: x, clientY: y, pointerId: 1 }));
+  at('pointerdown', 111, 111);                                     // the middle: not a setting
+  at('pointerdown', 111, 215);                                     // the gap at the bottom: not a setting
+  at('pointerup', 111, 215);
+  assert.equal(h.calls.length, 0);
+  at('pointerdown', 111, 6);                                       // top of the ring: the middle of 16–30
+  assert.equal(dial.querySelector('.c b').textContent, '23°');     // shown at once
+  for (let x = 120; x < 200; x += 4) at('pointermove', x, 20);     // a quick drag: many moves
+  assert.equal(h.calls.length, 0);                                 // nothing sent while it moves fast
+  at('pointerup', 196, 20);
+  assert.equal(h.calls.length, 1);
+  assert.equal(h.calls[0][1], 'set_temperature');
+  assert.ok(h.calls[0][2].temperature > 23);
+  at('pointerdown', 111, 6); at('pointerup', 111, 6);              // a tap on the ring sets that value
+  assert.deepEqual(h.calls.pop(), ['climate', 'set_temperature', { entity_id: 'climate.ac', temperature: 23 }]);
+});
