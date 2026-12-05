@@ -23,3 +23,8 @@ test('every internal import is versioned', () => {
   }
   assert.ok(seen >= 4, 'expected at least 4 internal imports');
 });
+
+test('every module of the card carries the license header', () => {
+  for (const f of readdirSync(dist).filter(f => f.startsWith('floorplan-') && f.endsWith('.js')))
+    assert.ok(read(f).startsWith('// SPDX-License-Identifier: GPL-3.0-or-later\n'), `${f}: license header`);
+});

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright © 2026 xT4nk — Floorplan 3D Card, https://github.com/xT4nk/HA-floorplan-3D-card (see LICENSE)
 /* Floorplan 3D Card — a Lovelace card that draws your home in 3D from a few
  * lines of YAML and shows it live: lights glow in their room, roller shutters
  * follow the covers, open windows turn amber, each room shows its temperature.

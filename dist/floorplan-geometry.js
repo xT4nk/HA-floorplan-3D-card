@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright © 2026 xT4nk — Floorplan 3D Card, https://github.com/xT4nk/HA-floorplan-3D-card (see LICENSE)
 /* Floorplan 3D Card — geometry (pure, no DOM, no Three.js).
  *
  * Plan coordinates are centimetres: x grows to the right (east), y grows down

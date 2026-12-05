@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright © 2026 xT4nk — Floorplan 3D Card, https://github.com/xT4nk/HA-floorplan-3D-card (see LICENSE)
 /* Floorplan 3D Card — Three.js scene.
  *
  * Draws the plan produced by floorplan-geometry.js and handles the camera,

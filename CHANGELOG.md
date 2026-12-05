@@ -27,6 +27,7 @@ Fixed
 - A device popup stayed open after a change of the card's config.
 - Two openings with the same `id` are refused with a clear error (before, only one of them followed its cover
   or contact).
+- Every module of the card now carries its license (GPL-3.0-or-later) at the top.
 
 ## 0.4.0
 New

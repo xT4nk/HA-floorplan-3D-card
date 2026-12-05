@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright © 2026 xT4nk — Floorplan 3D Card, https://github.com/xT4nk/HA-floorplan-3D-card (see LICENSE)
 /* Floorplan 3D Card — device tiles and popups: lights, covers (0.4.0), climate, switches (0.4.1).
  *
  * A mixin, so any card can have them: `class MyCard extends DeviceTiles(HTMLElement)`. The host gives
