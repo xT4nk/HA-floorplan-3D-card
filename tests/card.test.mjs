@@ -599,3 +599,14 @@ test('light group: brightness and colour from the first light that is on', async
   assert.equal(t.querySelector('.cbar span').textContent, '50%');
   assert.equal(t.querySelector('.cstt').textContent, 'fmt:on · 50%');
 });
+
+test('a new config closes the open device popup', () => {
+  const el = mount();
+  el.hass = panelHass();
+  el.openDevicePopup('cover.living');
+  const pop = el.shadowRoot.getElementById('fpPop');
+  assert.ok(pop.classList.contains('show'));
+  el.setConfig(JSON.parse(JSON.stringify(DEMO_PLAN)));
+  assert.ok(!pop.classList.contains('show'));
+  assert.equal(el._dtPopup, null);
+});

@@ -24,6 +24,7 @@ Fixed
   position, on release.
 - A light group whose first light was off showed "On · 0%": brightness and colour now come from the first
   light that is on.
+- A device popup stayed open after a change of the card's config.
 
 ## 0.4.0
 New

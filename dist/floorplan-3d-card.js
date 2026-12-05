@@ -246,6 +246,7 @@ export class Floorplan3DCard extends DeviceTiles(HTMLElement) {
     if (this._scene) { this._scene.dispose(); this._scene = null; }
     this._applied = {};
     this._closePanel();
+    this.closeDevicePopup();                         // its entity may not be in the new config
     const old = this.shadowRoot.getElementById('c');
     if (old) old.replaceWith(old.cloneNode(false));  // a fresh canvas = a fresh WebGL context
   }
