@@ -32,3 +32,19 @@ test('dispose gives the WebGL context back at once', () => {
   P.dispose.call(S);
   assert.deepEqual(done, ['shadow', 'renderer', 'context']);
 });
+
+test('theme change: the ghosted rooms get ghosts in the new colours', () => {
+  let color = 'dark', disposed = 0;
+  const wall = { clone: () => ({ color, dispose: () => disposed++ }) };
+  const S = { _ghosts: new Map(), _ghostOf: P._ghostOf };
+  const ghosted = { material: null, userData: { _mat: wall } }, plain = { material: wall, userData: {} };
+  S._tagged = [ghosted, plain];
+  ghosted.material = P._ghostOf.call(S, wall);
+  assert.equal(ghosted.material.color, 'dark');
+  color = 'light';                                    // setTheme changed the material
+  P._refreshGhosts.call(S);
+  assert.equal(ghosted.material.color, 'light');
+  assert.equal(ghosted.material.transparent, true);
+  assert.equal(plain.material, wall);
+  assert.equal(disposed, 1);
+});

@@ -19,6 +19,7 @@ Fixed
 - The WebGL context of the 3D view is released when the card is rebuilt (every change of its YAML): browsers
   keep only a few, and after many edits the 3D view could stop showing.
 - Two stray CSS lines dropped the margin of the warnings in the popups.
+- After a change of theme (sunset with `theme: sun`) the faded rooms kept the colours of the old theme.
 
 ## 0.4.0
 New

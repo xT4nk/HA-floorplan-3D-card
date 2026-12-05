@@ -129,6 +129,7 @@ export class FloorplanScene {
     this.glassMat.emissive.setHex(T.glassEm);
     this.glassMat.opacity = T.glassOp;
     for (const r of Object.values(this.rooms)) if (r.label) this._drawLabel(r);
+    this._refreshGhosts();
     this.invalidate();
   }
 
@@ -449,6 +450,13 @@ export class FloorplanScene {
     let g = this._ghosts.get(m);
     if (!g) { g = m.clone(); g.transparent = true; g.opacity = GHOST_OPACITY; g.depthWrite = false; this._ghosts.set(m, g); }
     return g;
+  }
+
+  /** Ghosts are copies of the materials: after a change of colours, new copies for the ghosted meshes. */
+  _refreshGhosts() {
+    for (const g of this._ghosts.values()) g.dispose();
+    this._ghosts.clear();
+    for (const m of this._tagged) if (m.userData._mat) m.material = this._ghostOf(m.userData._mat);
   }
 
   _applyFocus() {
