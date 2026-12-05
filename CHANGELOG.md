@@ -10,6 +10,9 @@ New
   The power button turns the climate back on in the last mode it had (remembered in the browser).
 - **Switch** tile (toggle) and popup (one big button).
 
+Fixed
+- An open window seen while another room is in focus kept the wrong colour once back in the overview.
+
 ## 0.4.0
 New
 - Tiles and popups of the card for **lights** and **covers**, now the default (`tiles: native` gives back Home

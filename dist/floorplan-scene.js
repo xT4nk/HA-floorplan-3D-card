@@ -163,7 +163,10 @@ export class FloorplanScene {
   /** Window/door contact: true = open (glass tinted amber). */
   setOpenAlert(id, open) {
     const o = this.openings[id]; if (!o || !o.glass) return;
-    o.glass.material = open ? this.glassOpenMat : this.glassMat;
+    const mat = open ? this.glassOpenMat : this.glassMat;
+    // ghosted (another room in focus): change the material that comes back with the overview, show its ghost
+    if (o.glass.userData._mat) { o.glass.userData._mat = mat; o.glass.material = this._ghostOf(mat); }
+    else o.glass.material = mat;
     this.invalidate();
   }
 
