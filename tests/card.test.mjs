@@ -568,3 +568,20 @@ test('DEVICE_CSS: every rule is closed (no stray declarations that swallow the n
   }
   assert.equal(depth, 0);
 });
+
+test('shutter dragged in the popup: one command, on release', () => {
+  const el = mount();
+  const h = panelHass();
+  el.hass = h;
+  el.openDevicePopup('cover.living');
+  const shut = el.shadowRoot.querySelector('#fpPop .cshut');
+  shut.clientWidth = 118; shut.clientHeight = 250;
+  shut.dispatchEvent(new Event('pointerdown', { clientX: 50, clientY: 200 }));
+  const real = Date.now; let t = real();
+  Date.now = () => (t += 400);                                                    // slow moves: before, one command each
+  try { for (let y = 190; y > 100; y -= 10) window.__fire('pointermove', { clientX: 50, clientY: y, preventDefault() {} }); }
+  finally { Date.now = real; }
+  assert.equal(h.calls.length, 0);
+  window.__fire('pointerup', { clientX: 50, clientY: 125 });
+  assert.deepEqual(h.calls, [['cover', 'set_cover_position', { entity_id: 'cover.living', position: 50 }]]);
+});

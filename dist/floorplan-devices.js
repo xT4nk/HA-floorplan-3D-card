@@ -366,8 +366,9 @@ export const DeviceTiles = Base => class extends Base {
       if (cic) { cic.style.background = ''; cic.style.boxShadow = ''; }
     }
   }
-  /** Linear drag: onMove(frac) redraws, onCommit(frac) calls the service (throttled, and on release). */
-  _dtTrack(el, axis, onMove, onCommit) {
+  /** Linear drag: onMove(frac) redraws, onCommit(frac) calls the service (throttled, and on release;
+   *  live = false: only on release). */
+  _dtTrack(el, axis, onMove, onCommit, live = true) {
     const calc = e => {
       const r = el.getBoundingClientRect();
       const f = axis === 'y' ? 1 - (e.clientY - r.top) / r.height : (e.clientX - r.left) / r.width;
@@ -380,7 +381,7 @@ export const DeviceTiles = Base => class extends Base {
       const f = calc(e);
       onMove(f);
       const n = Date.now();
-      if (n - last > 150) { last = n; onCommit(f); }
+      if (live && n - last > 150) { last = n; onCommit(f); }
     };
     const stop = () => {
       on = false; el._drag = false;
@@ -741,7 +742,8 @@ export const DeviceTiles = Base => class extends Base {
       shut = b.querySelector('.cshut'), slats = b.querySelector('.slats');
     this._dtTrack(shut, 'y',
       f => { const pos = Math.round(f * 100); slats.style.height = (100 - pos) + '%'; vv.textContent = pos + '%'; },
-      f => this._dtCoverTo(id, Math.round(f * 100)));
+      f => this._dtCoverTo(id, Math.round(f * 100)),
+      false);                                   // one position on release: a motor restarted on every move wears out
     b.querySelectorAll('.cbtns button, .cseg button').forEach(btn => { btn.onclick = () => this._dtCoverAction(id, btn.dataset.a); });
     return () => {
       const st = this._dtSt(id);

@@ -20,6 +20,8 @@ Fixed
   keep only a few, and after many edits the 3D view could stop showing.
 - Two stray CSS lines dropped the margin of the warnings in the popups.
 - After a change of theme (sunset with `theme: sun`) the faded rooms kept the colours of the old theme.
+- Dragging the shutter in its popup sent a new position several times a second, restarting the motor: now one
+  position, on release.
 
 ## 0.4.0
 New
