@@ -12,6 +12,8 @@ New
 
 Fixed
 - An open window seen while another room is in focus kept the wrong colour once back in the overview.
+- Devices whose state arrived late (Home Assistant still starting while the card was already open) were left
+  out of the room panel, the room glow and the warnings until the page was reloaded.
 
 ## 0.4.0
 New

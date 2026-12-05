@@ -405,17 +405,19 @@ export const DeviceTiles = Base => class extends Base {
   /** device → entities that can raise a warning (battery, problem); rebuilt when the registry changes. */
   _dtWarnIndex() {
     const h = this._hass;
-    if (this._dtWiRef === h.entities && this._dtWi) return this._dtWi;
-    const byDev = {};
+    // rebuilt when the registry changes, or when an entity that had no state yet gets one (the device class
+    // is in the state): after a restart of Home Assistant the slow integrations come later
+    if (this._dtWiRef === h.entities && this._dtWi && !this._dtWiWait.some(eid => h.states[eid])) return this._dtWi;
+    const byDev = {}, wait = [];
     for (const eid in (h.entities || {})) {
       const e = h.entities[eid];
       if (!e.device_id || e.hidden || e.disabled_by) continue;
       const st = h.states[eid];
-      if (!st) continue;
+      if (!st) { wait.push(eid); continue; }
       const dc = st.attributes.device_class;
       if (dc === 'battery' || dc === 'problem') (byDev[e.device_id] = byDev[e.device_id] || []).push({ eid, dc });
     }
-    this._dtWiRef = h.entities; this._dtWi = byDev;
+    this._dtWiRef = h.entities; this._dtWi = byDev; this._dtWiWait = wait;
     return byDev;
   }
   /** Warnings for a set of entities: unavailable, low battery, problem (from their devices). */
@@ -791,7 +793,7 @@ export const DeviceTiles = Base => class extends Base {
     const h = this._hass;
     if (!h || !h.entities) return null;
     this._dtFilt = this._dtFilt || {};
-    if (this._dtFilt[id] !== undefined) return this._dtFilt[id];
+    if (this._dtFilt[id]) return this._dtFilt[id];
     const e = h.entities[id];
     let found = null;
     if (e && e.device_id) {
@@ -803,7 +805,7 @@ export const DeviceTiles = Base => class extends Base {
         if (st && st.attributes.unit_of_measurement === 'h') { found = eid; break; }
       }
     }
-    this._dtFilt[id] = found;
+    if (found) this._dtFilt[id] = found;          // not found: looked for again next time (its state may come later)
     return found;
   }
 

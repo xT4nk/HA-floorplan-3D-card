@@ -332,20 +332,27 @@ export class Floorplan3DCard extends DeviceTiles(HTMLElement) {
     if (this._areaCacheKey !== hass.entities || this._areaCacheDev !== hass.devices) {
       this._areaCache = new Map(); this._areaCacheKey = hass.entities; this._areaCacheDev = hass.devices;
     }
+    // the cache keeps every entity of the area, with or without a state: after a restart of Home Assistant
+    // the states of slow integrations arrive later, and they must still show up
     const key = room.area + '|' + room.exclude.join();
-    const hit = this._areaCache.get(key);
-    if (hit) return hit.filter(id => hass.states[id]);
-    const devices = hass.devices || {};
-    const out = [];
-    for (const [id, ent] of Object.entries(hass.entities)) {
-      if (ex.has(id) || ent.hidden || ent.entity_category || !hass.states[id]) continue;
-      const area = ent.area_id || (ent.device_id && devices[ent.device_id] ? devices[ent.device_id].area_id : null);
-      if (area === room.area) out.push(id);
+    let c = this._areaCache.get(key);
+    if (!c) {
+      const devices = hass.devices || {}, ids = [];
+      for (const [id, ent] of Object.entries(hass.entities)) {
+        if (ex.has(id) || ent.hidden || ent.entity_category) continue;
+        const area = ent.area_id || (ent.device_id && devices[ent.device_id] ? devices[ent.device_id].area_id : null);
+        if (area === room.area) ids.push(id);
+      }
+      c = { ids, out: [], set: new Set() };
+      this._areaCache.set(key, c);
     }
-    const rank = id => { const i = DOMAIN_ORDER.indexOf(id.split('.')[0]); return i < 0 ? 99 : i; };
-    out.sort((a, b) => rank(a) - rank(b) || friendly(hass, a).localeCompare(friendly(hass, b)));
-    this._areaCache.set(key, out);
-    return out;
+    const have = c.ids.filter(id => hass.states[id]);
+    if (have.length !== c.out.length || have.some(id => !c.set.has(id))) {   // sorted again only when the set changes
+      const rank = id => { const i = DOMAIN_ORDER.indexOf(id.split('.')[0]); return i < 0 ? 99 : i; };
+      have.sort((a, b) => rank(a) - rank(b) || friendly(hass, a).localeCompare(friendly(hass, b)));
+      c.out = have; c.set = new Set(have);
+    }
+    return c.out.slice();
   }
 
   /** Sensor of a room for a device class: `temperature:`/`humidity:` of the room (false = none), then the one

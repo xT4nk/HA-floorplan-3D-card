@@ -505,3 +505,14 @@ test('climate dial: dragging shows the value, the service goes when it settles a
   at('pointerdown', 111, 6); at('pointerup', 111, 6);              // a tap on the ring sets that value
   assert.deepEqual(h.calls.pop(), ['climate', 'set_temperature', { entity_id: 'climate.ac', temperature: 23 }]);
 });
+
+test('area entities whose state arrives later (Home Assistant restarting) still show up', () => {
+  const el = mount();
+  const h = fakeHass();
+  h.entities['light.late'] = { entity_id: 'light.late', area_id: 'living_room' };
+  el.hass = h;
+  const room = el._model.rooms.find(r => r.id === 'living');
+  assert.ok(!el.areaEntities(room).includes('light.late'));
+  el.hass = { ...h, states: { ...h.states, 'light.late': { entity_id: 'light.late', state: 'on', attributes: {} } } };
+  assert.ok(el.areaEntities(room).includes('light.late'));                       // same registry, new state
+});
