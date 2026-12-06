@@ -2,6 +2,48 @@
 
 What comes next: [ROADMAP.md](ROADMAP.md).
 
+## 0.5.0
+New — the overview of the home, next to the plan. All optional, all in YAML, drawn only in the overview and only
+when something changes.
+- **Power** (`power: { entity, max, warn, devices, switch }`): the home's current draw and a bar against the meter
+  limit (amber from `warn`, default 80%; red from 90%). Tap to open it in place: a graph of the last hour, 12 or
+  24 hours (one `history/history_during_period` call when opened, cached for a minute, no polling), peak and
+  average, a breakdown of the listed `devices` with a "Rest" slice for what they do not cover, and a toggle for a
+  `switch` (e.g. a load-shedding automation). When the meter is unavailable the sum of `devices` is shown,
+  marked *meter offline*.
+- **Shopping list** (`todo: { entity: todo.… }`): a chip with the number of items and a preview; tap to open it
+  and add or remove items. The list is fetched again when the count changes, also when it is edited elsewhere.
+- **Devices at work**: a chip for each device in the plan's areas that is doing something now — a climate that is
+  on, a vacuum cleaning or going back, a media player playing, a cover moving — with a pulsing dot; tap opens its
+  popup. `active: [switch.boiler, …]` adds entities of your choice (shown while on or running); `active: false`
+  hides the chips.
+- The column on the right can be hidden (» / «, remembered on the device) and the plan re-frames to use the space.
+  The weather stays top-left.
+- Entities listed in `active` count as at work also in state `run` (Home Connect appliances:
+  `sensor.…_operation_state`).
+- Extensions: hook `getActiveInfo(id, state, listed)` to decide which devices get a chip and what it says; words
+  `power`, `peak`, `average`, `breakdown`, `fail_safe`, `shopping`, `add_item`… in `DEVICE_TEXT`. The column's
+  internals use their own names (`_ov…`, ids `fp-…`, classes `fpo-…`), so a card built on this one keeps its own
+  power or shopping widgets untouched; such a card sets `active: false` to hide the engine's chips.
+
+Changed
+- The overview frames the home closer: the camera distance is measured on the corners of the rooms, from the
+  floor to the labels, along the real view direction, so the home fills the free part of the card (a long or
+  L-shaped home no longer sits small in the middle). With `auto_rotate` it is measured from all around.
+
+Fixed
+- The room temperature no longer comes from an oven or a boiler: when no sensor is chosen for the area in Home
+  Assistant, the first one with a room's value (-30…60 °C) is used.
+
+## 0.4.5
+New — covers and climate follow `supported_features`, so the card's tiles and popups fit many more devices.
+- Covers: only the buttons a cover has (a garage door, a gate or a simple motor gets open and close only); icons
+  by type (garage, gate, door, window, blind, shade, curtain, shutter, awning, damper); tilt for venetian blinds.
+- Climate: thermostats with two targets (heat and cool) get two steppers; the temperature step comes from the
+  device (0.5°); power on with `set_hvac_mode` when there is no `turn_on`; no temperature controls when there is
+  no settable target; fan modes with the names translated by Home Assistant.
+- A device that reports no `supported_features` is treated as having all of them: nothing that worked changes.
+
 ## 0.4.4
 New
 - **Weather sky** (`weather: weather.…`): the 3D plan floats on a sky that follows `sun.sun` (day, golden

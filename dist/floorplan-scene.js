@@ -122,7 +122,36 @@ export class FloorplanScene {
     const tv = Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)), th = tv * (w / h);
     return Math.max(S / (2 * tv) * (h / ha), S / (2 * th) * (w / wa));
   }
-  _homeRadius() { return this._fit(this._size) * 1.12 + 150; }
+  /** Camera distance of the overview: the nearest one that keeps the whole home — the corners of the rooms, from
+   *  the floor to the room labels — inside the free part of the card, with a small margin. Measured along the
+   *  real view direction, so a long, narrow home fills the card instead of being framed as a square. With
+   *  auto-rotate the home is measured from all around, so it never leaves the card while it turns. */
+  _homeRadius() {
+    const B = this.model.bbox, O = this.model.options || {};
+    const w = this._w || 800, h = this._h || 500, { wa, ha } = insetView(w, h, this._inset);
+    const tv = Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)), th = tv * (w / h);
+    const M = 0.95;                                                  // the home spans at most 95% of the free area
+    const ax = th * (wa / w) * M, ay = tv * (ha / h) * M;
+    const top = (O.floor_height || 10) + (O.wall_height || 130) + 70; // labels float ~70 cm over the walls
+    // the corners of the rooms (not of the bounding box: an L-shaped home leaves a corner of it empty)
+    const pts = (this.model.rooms || []).flatMap(R => R.poly || []).map(([x, y]) => [x - B.cx, y - B.cy]);
+    if (!pts.length) for (const x of [-B.w / 2, B.w / 2]) for (const z of [-B.h / 2, B.h / 2]) pts.push([x, z]);
+    const ty = this._home.ty, p = this._home.phi;
+    const thetas = this.opts.autoRotate ? Array.from({ length: 72 }, (_, i) => i * Math.PI / 36) : [this._home.theta];
+    let r = 0;
+    for (const t of thetas) {
+      const u = [Math.sin(p) * Math.sin(t), Math.cos(p), Math.sin(p) * Math.cos(t)];       // target → camera
+      const rl = Math.hypot(u[2], u[0]), right = [u[2] / rl, 0, -u[0] / rl];               // horizontal
+      const up = [u[1] * right[2], u[2] * right[0] - u[0] * right[2], -u[1] * right[0]];   // u × right
+      for (const [x, z] of pts) for (const y of [0, top]) {
+        const q = [x, y - ty, z];
+        const dot = v => q[0] * v[0] + q[1] * v[1] + q[2] * v[2];
+        const k = dot(u);
+        r = Math.max(r, k + Math.abs(dot(right)) / ax, k + Math.abs(dot(up)) / ay);
+      }
+    }
+    return r;
+  }
   _roomRadius(id) {
     const b = this.rooms[id].data.bbox;
     return Math.max(this._rMin, Math.min(this._rMax, this._fit(Math.max(b.w, b.h, 200)) * 1.8));

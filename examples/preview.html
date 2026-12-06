@@ -99,6 +99,12 @@ const states = {
   'vacuum.robot':        st('docked', { friendly_name: 'Robot vacuum', battery_level: 92, fan_speed: 'standard',
     fan_speed_list: ['quiet', 'standard', 'strong', 'max'], supported_features: 12860 }),
   'switch.dishwasher':   st('on',  { friendly_name: 'Dishwasher' }),
+  // overview (0.5.0): the meter, two loads, a load-shedding switch and a shopping list
+  'sensor.home_power':      st('1840', { friendly_name: 'Home power', device_class: 'power', unit_of_measurement: 'W' }),
+  'sensor.oven_power':      st('1150', { friendly_name: 'Oven', device_class: 'power', unit_of_measurement: 'W' }),
+  'sensor.dishwasher_power': st('420', { friendly_name: 'Dishwasher', device_class: 'power', unit_of_measurement: 'W' }),
+  'input_boolean.load_shedding': st('on', { friendly_name: 'Load shedding' }),
+  'todo.shopping':          st('3', { friendly_name: 'Shopping list' }),
   'fan.bathroom':        st('off', { friendly_name: 'Extractor fan' }),
 };
 const where = {
@@ -122,12 +128,47 @@ let hass = {
     const t = s.state.replace(/_/g, ' ');
     return t.charAt(0).toUpperCase() + t.slice(1);
   },
-  callService(domain, service, data) { log(`callService ${domain}.${service} ${JSON.stringify(data)}`); },
+  callService(domain, service, data) {
+    log(`callService ${domain}.${service} ${JSON.stringify(data)}`);
+    if (domain === 'todo') {                     // a working shopping list, so add / remove can be tried
+      if (service === 'add_item') todo.push({ uid: String(Date.now()), summary: data.item, status: 'needs_action' });
+      if (service === 'remove_item') todo = todo.filter(i => i.uid !== data.item && i.summary !== data.item);
+      setTimeout(() => push('todo.shopping', String(todo.length)), 100);
+    }
+    if (domain === 'input_boolean' && service === 'toggle') setTimeout(() => toggle(data.entity_id), 100);
+  },
+  // the websocket calls the card makes: power history, the todo list, the forecasts
+  connection: {
+    async sendMessagePromise(m) {
+      log(`ws ${m.type}`);
+      if (m.type === 'todo/item/list') return { items: todo };
+      if (m.type === 'history/history_during_period') {
+        const t0 = Date.parse(m.start_time) / 1000, t1 = Date.parse(m.end_time) / 1000, out = {};
+        for (const id of m.entity_ids) out[id] = Array.from({ length: 90 }, (_, i) => {
+          const t = t0 + (t1 - t0) * i / 89;
+          return { s: String(Math.round(650 + 450 * Math.sin(t / 2400) + (i % 13 === 0 ? 1300 : 0) + 120 * Math.sin(t / 300))), lu: t };
+        });
+        return out;
+      }
+      return {};
+    },
+    subscribeMessage(cb, m) {
+      if (m.type === 'weather/subscribe_forecast' && m.forecast_type === 'hourly')
+        setTimeout(() => cb({ forecast: Array.from({ length: 24 }, (_, i) => ({ datetime: new Date(Date.now() + (i + 1) * 3600e3).toISOString(),
+          temperature: Math.round(11 + 4 * Math.sin(i / 4)), condition: i < 6 ? 'partlycloudy' : i < 14 ? 'cloudy' : 'rainy' })) }), 50);
+      return Promise.resolve(() => {});
+    },
+  },
 };
+let todo = [{ uid: '1', summary: 'Milk', status: 'needs_action' }, { uid: '2', summary: 'Bread', status: 'needs_action' },
+  { uid: '3', summary: 'Coffee', status: 'needs_action' }];
 const card = document.getElementById('card');
 card.setConfig({ type: 'custom:floorplan-3d-card', height: q.get('height') || '600px',
   theme: q.get('theme') || 'auto', auto_rotate: q.get('rotate') === '1', ...DEMO_PLAN,
-  weather: 'weather.home', indoor: { temperature: 'sensor.living_temperature', humidity: 'sensor.living_humidity' } });
+  weather: 'weather.home', indoor: { temperature: 'sensor.living_temperature', humidity: 'sensor.living_humidity' },
+  power: { entity: 'sensor.home_power', max: 3000, warn: 0.8, devices: ['sensor.oven_power', 'sensor.dishwasher_power'],
+    switch: 'input_boolean.load_shedding' },
+  todo: { entity: 'todo.shopping' }, active: ['switch.dishwasher'] });
 card.hass = hass;
 card.addEventListener('hass-more-info', e => log(`more-info → ${e.detail.entityId}`));
 card.addEventListener('floorplan-room-changed', e => log(`room → ${e.detail.room}`));
@@ -148,6 +189,8 @@ const buttons = {
   'Robot start/stop': () => push('vacuum.robot', hass.states['vacuum.robot'].state === 'cleaning' ? 'returning' : 'cleaning'),
   'TV play/pause': () => push('media_player.tv', hass.states['media_player.tv'].state === 'playing' ? 'paused' : 'playing'),
   'Temp +1': () => { const s = hass.states['sensor.living_temperature']; push(s.entity_id || 'sensor.living_temperature', String((+s.state + 1).toFixed(1))); },
+  'Power 2.8 kW': () => push('sensor.home_power', hass.states['sensor.home_power'].state === '2800' ? '1840' : '2800'),
+  'Meter offline': () => push('sensor.home_power', hass.states['sensor.home_power'].state === 'unavailable' ? '1840' : 'unavailable'),
   'Overview': () => card.selectRoom(null),
 };
 for (const [label, fn] of Object.entries(buttons)) {

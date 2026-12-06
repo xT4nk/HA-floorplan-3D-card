@@ -94,6 +94,9 @@ How walls are made: every room edge becomes a wall; where two rooms touch, the s
 | `sky` | `animated` | With `weather`: `animated`, `static` (the right sky, nothing moves) or `off` (the card's plain background) |
 | `weather_info` | `true` | `false` keeps the sky and hides the temperature and the hours |
 | `indoor` | — | `{ temperature: sensor.…, humidity: sensor.… }`: the values inside the home, next to the outside ones |
+| `power` | — | `{ entity: sensor.…, max: 3000, warn: 0.8, devices: [sensor.…], switch: input_boolean.… }`: the home's power in the overview (W or kW), with a limit in W, a graph and a breakdown. See [Overview](#overview) |
+| `todo` | — | `{ entity: todo.shopping }`: the shopping list in the overview |
+| `active` | automatic | Chips for the devices at work in the plan's areas. A list of entities adds them, shown while on or running (`[switch.boiler, sensor.oven_operation_state]`); `false` hides the chips |
 
 ### Room options
 | Option | Description |
@@ -137,6 +140,26 @@ lightning. Only the falling drops and flakes use a small canvas; the rest is CSS
 card is hidden or with `sky: static`. In the overview the corner shows the temperature, today's high and low,
 the `indoor` values and the next 24 hours (swipe the row); it steps aside when a room is open. If the weather
 entity is unavailable the sky of the sun stays, without the numbers.
+
+### Overview
+
+```yaml
+power:
+  entity: sensor.home_power          # the meter, in W or kW
+  max: 3000                          # the contract limit, in W (default 3000)
+  warn: 0.8                          # amber from 80% (red from 90%)
+  devices: [sensor.oven_power, sensor.washer_power]   # optional breakdown
+  switch: input_boolean.load_shedding                 # optional toggle in the open card
+todo: { entity: todo.shopping }
+active: [switch.boiler]              # optional extras; the climate, vacuums, media and covers at work come by themselves
+```
+
+A column on the right of the overview: the **power** card (tap it for the graph of the last hour, 12 or 24 hours,
+the peak and the average, and the breakdown of `devices`, with *Rest* for the part they do not cover), the
+**shopping list** (tap it to add or remove items) and a **chip for each device at work** (tap it for its popup).
+The » button hides the column and the plan takes the space; the choice is remembered on the device. If the meter is
+unavailable the card shows the sum of `devices`, marked *meter offline*. Nothing here polls: the graph asks
+Home Assistant's history once when opened.
 
 ## Preview without Home Assistant
 ```bash

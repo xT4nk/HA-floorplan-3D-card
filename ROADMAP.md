@@ -19,27 +19,22 @@ integration, and you configure them in YAML.
 | 0.4.1 | Tiles and popups for **climate** (dial for the target temperature, modes, fan, swing, filter hours, back on in the last mode) and **switches** |
 | 0.4.2 | **TV and media players**: now playing with artwork, volume, sources, power, only the buttons each player supports. The remote tab uses [TV Remote Card](https://github.com/xT4nk/HA-TV-Remote-Card) when it is installed; without it, the popup shows the media controls |
 | 0.4.3 | **Vacuums**. A generic part for every brand: state, start, pause or stop, return to base, locate, suction power, and the battery, also when it is a separate sensor of the device. For the Xiaomi Robot Vacuum X20+ the popup shows the X20+ Vacuum Card (a separate card) when it is installed: base actions, modes, consumables and faults in plain words |
+| 0.4.4 | **Weather sky**: the sky behind the plan follows the weather and the sun (clouds, rain, snow, stars at night), with the temperature, the indoor values and the next 24 hours on screen |
+| 0.4.5 | Covers and climate follow `supported_features`: only the buttons each device has, tilt for venetian blinds, thermostats with two targets, the device's temperature step |
+| 0.5.0 | **Overview of the home**: power with a limit, a 24 h graph and a breakdown by device; the shopping list (`todo`); chips for the devices at work; a right column that can be hidden |
 
 ## Next
 
-All the device tiles and popups come in the 0.4 series, one group per release.
-
-| Version | Status | Planned |
-|---|---|---|
-| 0.4.4 | Planned | **Weather sky and overview**: the sky behind the plan follows the weather and the sun (clouds, rain, snow, stars at night), with the temperature and the next 24 hours on screen; the home's power with a limit and a 24 h graph, the shopping list (`todo`), and chips for the devices that are running |
+| Version | Planned |
+|---|---|
+| 0.5.x | `supported_features` for more device types; keyboard and screen-reader access to tiles and popups |
+| 0.6.0 | A visual editor in Home Assistant's card editor (`getConfigElement`), as a first step towards drawing the plan |
 
 ## Later
 
 Ideas, in no fixed order.
 
-- **More device types.** The card's tiles and popups use the attributes every integration has, but not yet
-  `supported_features`, the list of what each device can actually do. Planned:
-  - covers without position or stop (simple motors, gates, garage doors): only the buttons they support;
-  - covers with tilting slats (venetian blinds);
-  - thermostats with two targets (heat and cool at the same time, `target_temp_low` / `target_temp_high`);
-  - temperature step and unit from the device (0.5°, °F) instead of whole degrees;
-  - power on with `set_hvac_mode` when the climate has no `turn_on`;
-  - controls hidden on climates without a settable temperature;
-  - fan speeds with the names translated by Home Assistant.
+- **More of `supported_features`.** Covers and climate follow it since 0.4.5; next are the other device types,
+  and the temperature unit from the device (°F).
 - **Visual editor**: draw the rooms instead of typing coordinates, maybe over a picture of the plan.
 - **1.0.0**: once the YAML format is stable, with the card in HACS's default list.

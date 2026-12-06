@@ -48,3 +48,30 @@ test('theme change: the ghosted rooms get ghosts in the new colours', () => {
   assert.equal(plain.material, wall);
   assert.equal(disposed, 1);
 });
+
+test('overview framing: the home fills the free area (95% of its tighter side), checked with the real camera', async () => {
+  const { THREE } = await import('../dist/floorplan-scene.js');
+  const cases = [[1400, 827, { right: 376 }, 1500, 700, false], [800, 500, null, 820, 760, false],
+    [600, 900, { bottom: 300 }, 400, 1200, false], [1200, 700, null, 1500, 500, true]];
+  for (const [W, H, inset, bw, bh, rotate] of cases) {
+    const self = { model: { bbox: { w: bw, h: bh }, options: { floor_height: 10, wall_height: 130 } }, _w: W, _h: H,
+      _inset: inset, _home: { theta: -0.62, phi: 0.92, ty: 30 }, opts: { autoRotate: rotate },
+      camera: new THREE.PerspectiveCamera(46, W / H, 10, 20000) };
+    const r = P._homeRadius.call(self), cam = self.camera;
+    const fw = (W - ((inset && inset.left) || 0) - ((inset && inset.right) || 0)) / W;
+    const fh = (H - ((inset && inset.top) || 0) - ((inset && inset.bottom) || 0)) / H;
+    let worst = 0;
+    for (const th of rotate ? [0, 0.7, 1.9, 3.3, -0.62] : [-0.62]) {
+      cam.position.set(r * Math.sin(0.92) * Math.sin(th), 30 + r * Math.cos(0.92), r * Math.sin(0.92) * Math.cos(th));
+      cam.lookAt(0, 30, 0); cam.updateMatrixWorld(); cam.updateProjectionMatrix();
+      let use = 0;
+      for (const x of [-bw / 2, bw / 2]) for (const z of [-bh / 2, bh / 2]) for (const y of [0, 210]) {
+        const v = new THREE.Vector3(x, y, z).project(cam);
+        use = Math.max(use, Math.abs(v.x) / fw, Math.abs(v.y) / fh);
+      }
+      assert.ok(use <= (rotate ? 0.953 : 0.9501), `${W}x${H} θ=${th}: ${use}`);     // never outside the free area
+      worst = Math.max(worst, use);
+    }
+    assert.ok(worst > 0.9, `${W}x${H}: only ${worst} of the free area used`);   // and not framed loosely
+  }
+});

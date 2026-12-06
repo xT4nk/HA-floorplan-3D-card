@@ -21,14 +21,14 @@
  * modules after an update (HACS versions only this file's URL). Bump VERSION
  * and every ?v= together; tests/release.test.mjs checks it.
  */
-import { normalizeConfig, buildPlan } from './floorplan-geometry.js?v=0.4.5';
-import { FloorplanScene, THREE } from './floorplan-scene.js?v=0.4.5';
-import { DEMO_PLAN } from './floorplan-demo.js?v=0.4.5';
-import { DeviceTiles, DEVICE_CSS, DEVICE_TEXT } from './floorplan-devices.js?v=0.4.5';
-import { Sky, skyPhase, isNightAt, weatherIcon, WEATHER_CSS, HOME_SVG } from './floorplan-sky.js?v=0.4.5';
+import { normalizeConfig, buildPlan } from './floorplan-geometry.js?v=0.5.0';
+import { FloorplanScene, THREE } from './floorplan-scene.js?v=0.5.0';
+import { DEMO_PLAN } from './floorplan-demo.js?v=0.5.0';
+import { DeviceTiles, DEVICE_CSS, DEVICE_TEXT } from './floorplan-devices.js?v=0.5.0';
+import { Sky, skyPhase, isNightAt, weatherIcon, WEATHER_CSS, HOME_SVG } from './floorplan-sky.js?v=0.5.0';
 
 export { THREE, FloorplanScene, normalizeConfig, buildPlan, DeviceTiles, DEVICE_CSS, DEVICE_TEXT };
-export const VERSION = '0.4.5';
+export const VERSION = '0.5.0';
 
 const DOMAIN_ORDER = ['light', 'climate', 'cover', 'fan', 'media_player', 'switch', 'vacuum', 'lock',
   'humidifier', 'water_heater', 'sensor', 'binary_sensor', 'camera', 'scene', 'script', 'button'];
@@ -77,7 +77,105 @@ const CSS = `
   canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;outline:none}
   #overlay{position:absolute;inset:0;pointer-events:none;z-index:3}
   #overlay > *{pointer-events:auto}
+  #fp-ovcol{position:absolute;top:14px;right:14px;z-index:4;display:flex;flex-direction:column;gap:10px;
+    width:292px;max-width:46%;align-items:stretch;pointer-events:none;transition:transform .25s ease}
+  #fp-ovcol > *{pointer-events:auto}
+  #fp-ovcol, #fp-ovcol *{box-sizing:border-box}
+  #fp-ovcol{max-height:calc(100% - 28px);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none}
+  #fp-ovcol::-webkit-scrollbar{display:none}
+  #fp-ovcol.hidden{transform:translateX(calc(100% + 30px))}
+  #wrap.room #fp-ovcol{opacity:0;pointer-events:none}
+  #fp-pwr:empty,#fp-todo:empty,#fp-active:empty{display:none}
+  .fpo-ovtog{width:30px;height:30px;flex:none;border-radius:50%;border:1px solid var(--fp-line);
+    background:rgba(18,22,28,.72);color:var(--fp-dim);cursor:pointer;display:flex;align-items:center;
+    justify-content:center;backdrop-filter:blur(10px);padding:0}
+  .fpo-ovtog ha-icon{--mdc-icon-size:18px}
+  .fpo-ovtog:hover{color:var(--fp-txt)}
+  #fp-ovhide{align-self:flex-end;position:sticky;top:0;z-index:1}
+  #fp-ovshow{position:absolute;top:14px;right:14px;z-index:4;display:none}
+  #fp-ovshow.on{display:flex}
+  #wrap.room #fp-ovshow{display:none}
+  /* ---- power widget (same look as the house version) ---- */
+  .fpo-pwr{width:100%;border-radius:18px;padding:12px 14px 11px;color:#fff;position:relative;overflow:hidden;
+    background:linear-gradient(180deg,rgba(40,46,56,.66),rgba(26,31,39,.72));
+    backdrop-filter:blur(16px) saturate(120%);box-shadow:0 14px 34px rgba(0,0,0,.3),inset 0 1px 0 rgba(255,255,255,.12)}
+  .fpo-pwrtop{display:flex;align-items:center;gap:7px;font-size:12px;font-weight:600;letter-spacing:.02em;opacity:.95;cursor:pointer}
+  .fpo-pwrtop ha-icon.fpo-flash,.fpo-pwrtop ha-icon:not(.fpo-pwrchev){--mdc-icon-size:15px;color:var(--fp-accent)}
+  .fpo-pwrtl{flex:1}
+  .fpo-pwrchev{--mdc-icon-size:17px;opacity:.7;transition:transform .25s;flex:none;color:var(--fp-dim)}
+  .fpo-pwr.expanded .fpo-pwrchev{transform:rotate(180deg)}
+  .fpo-pwrtag{font-size:9px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;padding:2px 7px;border-radius:999px;background:rgba(255,255,255,.1);color:var(--fp-dim)}
+  .fpo-pwrtag.na{background:rgba(255,179,92,.22);color:#ffd9a8}
+  .fpo-pwrtag.warn{background:rgba(255,179,92,.22);color:#ffd9a8;display:inline-flex;align-items:center;gap:3px}
+  .fpo-pwrtag.warn ha-icon{--mdc-icon-size:12px;width:12px;height:12px}
+  .fpo-pwrnum{display:flex;align-items:baseline;gap:7px;margin-top:6px}
+  .fpo-pwrkw{font-size:30px;font-weight:740;letter-spacing:-.01em;line-height:1;font-variant-numeric:tabular-nums}
+  .fpo-pwru{font-size:12px;opacity:.7}
+  .fpo-pwrbar{height:7px;border-radius:5px;background:rgba(255,255,255,.13);margin:9px 0 7px;overflow:hidden}
+  .fpo-pwrbar i{display:block;height:100%;border-radius:5px;transition:width .5s,background .4s;background:#7ad19a}
+  .fpo-pwr:not(.expanded) .fpo-pwrmid{display:none}
+  .fpo-pwrmid{margin-top:11px;padding-top:11px;border-top:1px solid rgba(255,255,255,.12);display:flex;flex-direction:column;gap:11px}
+  .fpo-pwrtabs{display:flex;gap:5px;background:rgba(255,255,255,.06);border-radius:10px;padding:3px}
+  .fpo-pwrtabs button{flex:1;border:0;background:transparent;color:var(--fp-dim);font-size:11.5px;font-weight:650;padding:6px 0;border-radius:8px;cursor:pointer;font-family:inherit}
+  .fpo-pwrtabs button.on{background:rgba(255,255,255,.14);color:#fff}
+  .fpo-pwrgraph{position:relative;height:104px}
+  .fpo-pwrgraph svg{width:100%;height:100%;display:block}
+  .fpo-pwrglab{position:absolute;right:2px;top:2px;font-size:9px;font-weight:700;color:#ff9d9d;letter-spacing:.03em}
+  .fpo-pwrgstats{display:flex;justify-content:space-between;font-size:10.5px;color:var(--fp-dim)}
+  .fpo-pwrgstats b{color:var(--fp-txt)}
+  .fpo-pwrlab{font-size:10px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--fp-dim)}
+  .fpo-pwrstack{display:flex;height:18px;border-radius:7px;overflow:hidden;background:rgba(255,255,255,.06)}
+  .fpo-pwrstack span{height:100%}
+  .fpo-pwrlegend{display:flex;flex-direction:column;gap:6px}
+  .fpo-pwrlg{display:flex;align-items:center;gap:8px;font-size:12px}
+  .fpo-pwrlg .fpo-sw{width:10px;height:10px;border-radius:3px;flex:none}
+  .fpo-pwrlg .fpo-nm{flex:1}
+  .fpo-pwrlg .fpo-w{color:var(--fp-dim);font-weight:600;font-variant-numeric:tabular-nums}
+  .fpo-pwrtoggle{display:flex;align-items:center;justify-content:space-between;gap:10px;background:rgba(255,255,255,.06);border-radius:11px;padding:10px 12px;font-size:12.5px;font-weight:600}
+  .fpo-pwrsw{width:42px;height:24px;border-radius:999px;background:#3a4350;position:relative;flex:none;cursor:pointer;transition:background .2s}
+  .fpo-pwrsw.on{background:var(--fp-accent)}
+  .fpo-pwrsw::after{content:"";position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:#fff;transition:transform .2s}
+  .fpo-pwrsw.on::after{transform:translateX(18px)}
+  .fpo-pwrsw.dis{opacity:.4;cursor:not-allowed}
+  /* ---- active chips (jchip) ---- */
+  #fp-active{display:flex;flex-direction:column;gap:6px;align-items:stretch}
+  .fpo-jchip{display:flex;align-items:center;gap:10px;background:rgba(16,20,26,.5);border:1px solid var(--fp-line);
+    border-radius:15px;padding:9px 13px;cursor:pointer;backdrop-filter:blur(12px)}
+  .fpo-jchip:hover{background:rgba(28,34,42,.6)}
+  .fpo-jdot{width:11px;height:11px;border-radius:50%;flex:none;background:#7fb8e8;animation:fpo-pulse 2.2s infinite}
+  .fpo-jdot.warn{background:#ffce5a}
+  .fpo-jdot.alert{background:#ff6b6b}
+  @keyframes fpo-pulse{0%{box-shadow:0 0 0 0 rgba(127,184,232,.55)}70%{box-shadow:0 0 0 7px rgba(127,184,232,0)}100%{box-shadow:0 0 0 0 rgba(127,184,232,0)}}
+  .fpo-jmeta{min-width:0;flex:1}
+  .fpo-jnm{font-size:13.5px;font-weight:600;color:var(--fp-txt);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .fpo-jst{font-size:11.5px;color:var(--fp-dim);margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  @media (prefers-reduced-motion: reduce){ .fpo-jdot{animation:none} }
+  /* ---- shopping (shop) ---- */
+  .fpo-shop{width:100%;border-radius:18px;padding:12px 14px 11px;color:#fff;position:relative;overflow:hidden;
+    background:linear-gradient(180deg,rgba(40,46,56,.66),rgba(26,31,39,.72));
+    backdrop-filter:blur(16px) saturate(120%);box-shadow:0 14px 34px rgba(0,0,0,.3),inset 0 1px 0 rgba(255,255,255,.12)}
+  .fpo-shtop{display:flex;align-items:center;gap:8px;font-size:12px;font-weight:600;opacity:.95;cursor:pointer}
+  .fpo-shtop ha-icon.fpo-cart{--mdc-icon-size:16px;color:var(--fp-accent)}
+  .fpo-shtl{flex:1;min-width:0}
+  .fpo-shtag{font-size:9px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;padding:2px 8px;border-radius:999px;background:rgba(255,179,92,.16);color:var(--fp-accent);white-space:nowrap}
+  .fpo-shchev{--mdc-icon-size:17px;opacity:.7;transition:transform .25s;flex:none;color:var(--fp-dim)}
+  .fpo-shop.expanded .fpo-shchev{transform:rotate(180deg)}
+  .fpo-shprev{font-size:12px;color:var(--fp-dim);margin-top:7px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .fpo-shop.expanded .fpo-shprev{display:none}
+  .fpo-shop:not(.expanded) .fpo-shbody{display:none}
+  .fpo-shbody{margin-top:11px;padding-top:11px;border-top:1px solid rgba(255,255,255,.12)}
+  .fpo-shadd{display:flex;gap:6px;margin-bottom:4px}
+  .fpo-shadd input{flex:1;min-width:0;font:inherit;font-size:12.5px;font-weight:500;color:var(--fp-txt);background:rgba(255,255,255,.06);border:1px solid var(--fp-line);border-radius:8px;padding:6px 10px;outline:none}
+  .fpo-shadd input:focus{border-color:rgba(255,179,92,.5)}
+  .fpo-shadd input::placeholder{color:var(--fp-dim)}
+  .fpo-shadd button{border:0;background:var(--fp-accent);color:#1b1f27;font-weight:700;font-size:15px;line-height:1;width:30px;border-radius:8px;cursor:pointer;flex:none;font-family:inherit}
+  .fpo-shitem{display:flex;align-items:center;gap:8px;padding:5px 1px;font-size:12px;font-weight:500;color:var(--fp-txt);opacity:.92}
+  .fpo-shitem .fpo-shnm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .fpo-shitem .fpo-shdel{--mdc-icon-size:14px;color:var(--fp-dim);opacity:.55;cursor:pointer;flex:none}
+  .fpo-shitem .fpo-shdel:hover{opacity:1;color:#ff8d8d}
+  .fpo-shempty{font-size:11.5px;color:var(--fp-dim);padding:4px 1px}
   #tools{position:absolute;top:12px;right:12px;z-index:5;display:flex;gap:8px}
+  #wrap:not(.room) #tools{display:none}
   .btn{background:rgba(22,27,34,.72);border:1px solid var(--fp-line);color:#e8e4dc;height:36px;min-width:36px;
     padding:0 12px;border-radius:18px;font:inherit;font-size:13px;cursor:pointer;backdrop-filter:blur(10px);
     -webkit-backdrop-filter:blur(10px);display:inline-flex;align-items:center;gap:6px}
@@ -137,6 +235,8 @@ const HTML = `
     <div id="wrap">
       <canvas id="c" tabindex="0" aria-label="3D floor plan"></canvas>
       <div id="wx"></div>
+      <div id="fp-ovcol"><button class="fpo-ovtog" id="fp-ovhide" aria-label="Hide panel"><ha-icon icon="mdi:chevron-double-right"></ha-icon></button><div id="fp-pwr"></div><div id="fp-todo"></div><div id="fp-active"></div></div>
+      <button class="fpo-ovtog" id="fp-ovshow" aria-label="Show panel"><ha-icon icon="mdi:chevron-double-left"></ha-icon></button>
       <div id="overlay"></div>
       <div id="tools"><button class="btn" id="bHome" title="Overview" aria-label="Overview">⌂</button></div>
       <div id="panel" role="dialog" aria-labelledby="pName">
@@ -149,6 +249,14 @@ const HTML = `
       <div id="err"></div>
     </div>
   </ha-card>`;
+
+/** A temperature a room can have (-30…60 °C, -22…140 °F): not an oven's or a boiler's. */
+function roomLike(st) {
+  const v = parseFloat(st && st.state);
+  if (!Number.isFinite(v)) return true;                  // unavailable: still the room's sensor
+  const f = /F/.test((st.attributes && st.attributes.unit_of_measurement) || '');
+  return f ? v >= -22 && v <= 140 : v >= -30 && v <= 60;
+}
 
 export class Floorplan3DCard extends DeviceTiles(HTMLElement) {
   constructor() {
@@ -194,6 +302,18 @@ export class Floorplan3DCard extends DeviceTiles(HTMLElement) {
     if (config.indoor !== undefined && (!config.indoor || typeof config.indoor !== 'object'
       || Object.entries(config.indoor).some(([k, v]) => !['temperature', 'humidity'].includes(k) || typeof v !== 'string')))
       throw new Error('floorplan-3d-card: "indoor" must be { temperature: sensor.…, humidity: sensor.… }');
+    if (config.power !== undefined && (!config.power || typeof config.power !== 'object' || typeof config.power.entity !== 'string'
+      || (config.power.max !== undefined && !(typeof config.power.max === 'number' && config.power.max > 0))
+      || (config.power.warn !== undefined && !(typeof config.power.warn === 'number' && config.power.warn > 0 && config.power.warn < 1))
+      || (config.power.devices !== undefined && (!Array.isArray(config.power.devices) || config.power.devices.some(e => typeof e !== 'string')))
+      || (config.power.switch !== undefined && typeof config.power.switch !== 'string')))
+      throw new Error('floorplan-3d-card: "power" must be { entity: sensor.…, max?, warn?, devices?: [sensor.…], switch? }');
+    if (config.todo !== undefined && (!config.todo || typeof config.todo !== 'object'
+      || typeof config.todo.entity !== 'string' || !config.todo.entity.startsWith('todo.')))
+      throw new Error('floorplan-3d-card: "todo" must be { entity: todo.… }');
+    if (config.active !== undefined && config.active !== false
+      && (!Array.isArray(config.active) || config.active.some(e => typeof e !== 'string')))
+      throw new Error('floorplan-3d-card: "active" must be false or a list of entity ids');
     this._config = config;
     this._model = model;
     this._plan = plan;
@@ -244,6 +364,10 @@ export class Floorplan3DCard extends DeviceTiles(HTMLElement) {
       root.appendChild(tpl.content.cloneNode(true));
       root.getElementById('pClose').onclick = () => this.selectRoom(null);
       root.getElementById('bHome').onclick = () => { this.selectRoom(null); this._scene && this._scene.resetView(); };
+      const ovh = root.getElementById('fp-ovhide'); if (ovh) ovh.onclick = () => this._ovToggle(true);
+      const ovs = root.getElementById('fp-ovshow'); if (ovs) ovs.onclick = () => this._ovToggle(false);
+      try { this._ovHidden = localStorage.getItem('fp3d:ov-hidden') === '1'; } catch (e) { this._ovHidden = false; }
+      if (this._ovHidden) { const c = root.getElementById('fp-ovcol'); if (c) c.classList.add('hidden'); }
     }
     this.$wrap = root.getElementById('wrap');
     this.$panel = root.getElementById('panel');
@@ -364,6 +488,7 @@ export class Floorplan3DCard extends DeviceTiles(HTMLElement) {
     }
     if (this._room) this._refreshPanelMeta();
     this._updateWeather();
+    this._ovRender();
     this.onHassUpdate(hass);
   }
 
@@ -509,7 +634,7 @@ export class Floorplan3DCard extends DeviceTiles(HTMLElement) {
   }
 
   /** Sensor of a room for a device class: `temperature:`/`humidity:` of the room (false = none), then the one
-   *  chosen for the area in Home Assistant (Settings → Areas), then the area's first one. */
+   *  chosen for the area in Home Assistant (Settings → Areas), then the area's first one with a room's value. */
   _roomSensor(room, dc, area) {
     const hass = this._hass;
     const own = room[dc];
@@ -518,7 +643,8 @@ export class Floorplan3DCard extends DeviceTiles(HTMLElement) {
     const a = room.area && hass.areas && hass.areas[room.area];
     const chosen = a && a[`${dc}_entity_id`];
     if (chosen && hass.states[chosen]) return chosen;
-    return area.find(id => id.startsWith('sensor.') && deviceClass(hass, id) === dc);
+    // the area's first one, leaving out temperatures no room has (an oven's probe, a boiler): -30…60 °C
+    return area.find(id => id.startsWith('sensor.') && deviceClass(hass, id) === dc && (dc !== 'temperature' || roomLike(hass.states[id])));
   }
 
   /** The room a tap on `id` should open: its part_of parent; null if disabled. */
@@ -650,17 +776,306 @@ export class Floorplan3DCard extends DeviceTiles(HTMLElement) {
     return (this._config.vacuum_cards || []).find(r => r.vacuum === id) || null;
   }
 
+  /** The home's devices doing something now (for the overview chips): a climate that is on, a vacuum that is
+   *  cleaning or returning, a media player that is playing, a cover that is moving — plus any entity listed in
+   *  the `active` option that is on. Scoped to the entities in the plan's areas. `active: false` → none. */
+  _activeDevices() {
+    const hass = this._hass;
+    if (!hass || this._config.active === false) return [];
+    const areas = new Set((this._model.rooms || []).map(r => r.area).filter(Boolean));
+    const extra = Array.isArray(this._config.active) ? this._config.active : [];
+    const seen = new Set(), out = [];
+    const add = (id, generic) => {
+      if (seen.has(id)) return;
+      const st = hass.states[id];
+      if (!st) return;
+      const act = this.getActiveInfo(id, st, generic);
+      if (act) { seen.add(id); out.push({ id, ...act }); }
+    };
+    for (const id in (hass.entities || {})) {
+      const e = hass.entities[id];
+      if (e && e.area_id && areas.has(e.area_id)) add(id, false);   // auto: only climate/vacuum/media/cover
+    }
+    for (const id of extra) add(id, true);                          // listed in `active`: any "on"/"running" device
+    return out;
+  }
+
+  /** Whether an entity counts as active, and the chip's icon and label; null when it is not. */
+  _activeOf(id, st) {
+    const dom = id.split('.')[0], a = st.attributes, s = st.state, name = a.friendly_name || id;
+    if (dom === 'climate') {
+      if (['off', 'unavailable', 'unknown'].includes(s)) return null;
+      const t = typeof a.temperature === 'number' ? ` · ${a.temperature}°` : '';
+      return { name, sub: s.replace(/_/g, ' ') + t, sev: null, label: name + t };
+    }
+    if (dom === 'vacuum') return ['cleaning', 'returning'].includes(s) ? { name, sub: s, sev: null, label: name } : null;
+    if (dom === 'media_player') return s === 'playing' ? { name, sub: a.media_title || '', sev: null, label: a.media_title || name } : null;
+    if (dom === 'cover') return ['opening', 'closing'].includes(s) ? { name, sub: s, sev: null, label: name } : null;
+    return null;
+  }
+
+  /** HOOK: whether an entity is at work, for the overview chips: `{ name, sub, sev }` (sev: null, 'warn' or
+   *  'alert' colours the dot) or null. `listed` = the entity is in the `active` option. Default: a climate that
+   *  is on, a vacuum cleaning or returning, a media player playing, a cover moving; a listed entity also when it
+   *  is on / running (`on`, `run`, `running`, …). */
+  getActiveInfo(id, state, listed) {
+    return this._activeOf(id, state) || (listed ? this._activeGeneric(id, state) : null);
+  }
+
+  /** For an entity listed in `active`: active when on / running; its icon and name. */
+  _activeGeneric(id, st) {
+    const a = st.attributes;
+    return ['on', 'run', 'running', 'cleaning', 'active', 'home', 'playing', 'open'].includes(st.state)
+      ? { name: a.friendly_name || id, sub: '', sev: null, label: a.friendly_name || id } : null;
+  }
+
   /** HOOK: second line of the panel header. Default: "16.6 m² · 21.4° · 48%". Return '' to hide it. */
   getRoomMeta(room, state) {
     const m2 = Math.abs(polyArea(room.poly)) / 10000;
     return [`${m2.toFixed(1)} m²`, state && state.sub].filter(Boolean).join(' · ');
   }
 
+  // ------------------------------------------------------------ overview (power / shopping / active) — 0.5.0
+  _ovEsc(v) { return String(v).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
+
+  _ovRender() {
+    const hass = this._hass;
+    if (!hass) return;
+    this._ovRenderPower(this._config.power, hass);
+    this._ovRenderTodo(this._config.todo, hass);
+    const active = this._activeDevices();
+    this._ovRenderActive(active);
+    const col = this.shadowRoot.getElementById('fp-ovcol'), show = this.shadowRoot.getElementById('fp-ovshow');
+    const has = !!this._config.power || !!this._config.todo || active.length > 0;
+    if (col) col.style.display = has ? '' : 'none';
+    if (show) show.classList.toggle('on', has && !!this._ovHidden);
+    let w = 0; try { w = (has && col) ? Math.round(col.getBoundingClientRect().width) : 0; } catch (e) { w = 0; }
+    if (w !== this._ovW) { this._ovW = w; if (!this._room) this.refreshInset(); }
+  }
+
+  /** Collapse or reveal the right column; the plan re-frames to use the freed space. */
+  _ovToggle(hidden) {
+    this._ovHidden = hidden;
+    const col = this.shadowRoot.getElementById('fp-ovcol'), show = this.shadowRoot.getElementById('fp-ovshow');
+    if (col) col.classList.toggle('hidden', hidden);
+    if (show) show.classList.toggle('on', hidden);
+    try { localStorage.setItem('fp3d:ov-hidden', hidden ? '1' : '0'); } catch (e) { /* private mode */ }
+    if (!this._room) this.refreshInset();
+  }
+
+  _ovRenderPower(cfg, hass) {
+    const el = this.shadowRoot.getElementById('fp-pwr');
+    if (!el) return;
+    if (!cfg) { if (el.innerHTML) { el.innerHTML = ''; el._pSig = null; } return; }
+    const h = hass, T = k => this.getText(k);
+    const max = cfg.max || 3000, warn = typeof cfg.warn === 'number' ? cfg.warn : 0.8, crit = 0.9;
+    const info = this._ovPowerInfo();
+    const kw = x => (x / 1000).toFixed(2);
+    const expanded = !!this._ovPwrOpen, tab = this._ovTab || (this._ovTab = '1h');
+    const hist = this._ovHist && this._ovHist[tab];
+    const fsEnt = cfg.switch && h.states[cfg.switch], fsOn = !!fsEnt && fsEnt.state === 'on';
+    const pname = (h.states[cfg.entity] && h.states[cfg.entity].attributes.friendly_name) || T('power');
+    const sig = (info ? `${Math.round(info.w)}|${info.partial}|${info.offline ? 1 : 0}` : 'na')
+      + `|${expanded ? 1 : 0}|${tab}|${fsOn ? 1 : 0}|${hist ? hist.t : 0}|${cfg.switch ? 1 : 0}`;
+    if (sig === el._pSig) return;
+    el._pSig = sig;
+    if (!info) {
+      el.innerHTML = `<div class="fpo-pwr"><div class="fpo-pwrtop"><ha-icon class="fpo-flash" icon="mdi:flash"></ha-icon>`
+        + `<span class="fpo-pwrtl">${this._ovEsc(pname)}</span><span class="fpo-pwrtag na">${this._ovEsc(T('power_na'))}</span></div>`
+        + `<div class="fpo-pwrnum"><span class="fpo-pwrkw" style="color:#aeb6c0">—</span><span class="fpo-pwru">kW / ${kw(max)} kW</span></div>`
+        + `<div class="fpo-pwrbar"><i style="width:0"></i></div></div>`;
+      return;
+    }
+    const w = info.w, f = w / max, fc = Math.min(f, 1);
+    const col = f > crit ? '#ff6b6b' : f > warn ? '#ffb35c' : '#7ad19a';
+    const series = hist ? hist.series.slice() : null;
+    if (series && series.length) series[series.length - 1] = w / 1000;
+    const peak = series ? Math.max(...series) : null, avg = series ? series.reduce((a, b) => a + b, 0) / series.length : null;
+    const PAL = ['#7fb8e8', '#ff8a6b', '#7fd29a', '#c49bff', '#ffce5a', '#ef9bd0'];
+    const loads = (cfg.devices || []).filter(id => h.states[id]).map((id, i) => ({
+      n: h.states[id].attributes.friendly_name || id, w: Math.max(0, this._ovToW(h.states[id]) || 0), c: PAL[i % PAL.length] }));
+    if (!info.partial) { const rest = w - loads.reduce((a, l) => a + l.w, 0); if (rest > 20) loads.push({ n: T('other_power'), w: rest, c: '#9aa3ad' }); }
+    const labTab = { '1h': T('last_hour'), '12h': T('last_12h'), '24h': T('last_24h') }[tab];
+    const lim = (max / 1000) % 1 ? (max / 1000).toFixed(1) : String(max / 1000);
+    el.innerHTML = `<div class="fpo-pwr${expanded ? ' expanded' : ''}">
+      <div class="fpo-pwrtop"><ha-icon class="fpo-flash" icon="mdi:flash"></ha-icon><span class="fpo-pwrtl">${this._ovEsc(pname)}</span>`
+      + `${info.offline ? `<span class="fpo-pwrtag warn"><ha-icon icon="mdi:flash-alert"></ha-icon>${this._ovEsc(T('meter_offline'))}</span>` : info.partial ? `<span class="fpo-pwrtag">${this._ovEsc(T('partial'))}</span>` : ''}`
+      + `<ha-icon class="fpo-pwrchev" icon="mdi:chevron-down"></ha-icon></div>
+      <div class="fpo-pwrnum"><span class="fpo-pwrkw" style="color:${info.offline ? '#aeb6c0' : f > warn ? col : '#fff'}">${kw(w)}</span><span class="fpo-pwru">kW / ${kw(max)} kW</span></div>
+      <div class="fpo-pwrbar"><i style="width:${(fc * 100).toFixed(1)}%;background:${col}"></i></div>
+      <div class="fpo-pwrmid">
+        <div class="fpo-pwrtabs">${['1h', '12h', '24h'].map(t => `<button data-t="${t}" class="${tab === t ? 'on' : ''}">${t.replace('h', ' h')}</button>`).join('')}</div>
+        <div class="fpo-pwrgraph">${series ? this._ovGraph(series, max) : `<div class="fpo-pwrgstats" style="height:104px;align-items:center;justify-content:center">${this._ovEsc(T('loading_history'))}</div>`}<span class="fpo-pwrglab">${this._ovEsc(T('threshold').replace('{v}', lim))}</span></div>
+        <div class="fpo-pwrgstats"><span>${this._ovEsc(labTab)}</span>${peak != null ? `<span>${this._ovEsc(T('peak'))} <b>${kw(peak * 1000)}</b></span><span>${this._ovEsc(T('average'))} <b>${kw(avg * 1000)}</b></span>` : ''}</div>
+        ${loads.length ? `<div class="fpo-pwrlab">${this._ovEsc(T('breakdown'))}</div>
+        <div class="fpo-pwrstack">${loads.map(l => `<span style="background:${l.c};width:${(l.w / max * 100).toFixed(1)}%"></span>`).join('')}</div>
+        <div class="fpo-pwrlegend">${loads.map(l => `<div class="fpo-pwrlg"><span class="fpo-sw" style="background:${l.c}"></span><span class="fpo-nm">${this._ovEsc(l.n)}</span><span class="fpo-w">${Math.round(l.w)} W</span></div>`).join('')}</div>` : ''}
+        ${cfg.switch ? `<div class="fpo-pwrtoggle"><div>${this._ovEsc(T('fail_safe'))}</div><div class="fpo-pwrsw ${fsOn ? 'on' : ''}${fsEnt ? '' : ' dis'}" data-auto></div></div>` : ''}
+      </div></div>`;
+    el.querySelector('.fpo-pwrtop').onclick = () => {
+      this._ovPwrOpen = !this._ovPwrOpen;
+      if (this._ovPwrOpen) this._ovFetchHist(this._ovTab || '1h');
+      el._pSig = null; this._ovRenderPower(cfg, this._hass);
+    };
+    el.querySelectorAll('.fpo-pwrtabs button').forEach(b => b.onclick = e => {
+      e.stopPropagation(); this._ovTab = b.dataset.t; this._ovFetchHist(this._ovTab);
+      el._pSig = null; this._ovRenderPower(cfg, this._hass);
+    });
+    const tg = el.querySelector('[data-auto]');
+    if (tg) tg.onclick = e => {
+      e.stopPropagation();
+      if (!cfg.switch || !h.states[cfg.switch]) return;
+      this._dtSvc(cfg.switch.split('.')[0], 'toggle', { entity_id: cfg.switch });
+      el._pSig = null; this._ovRenderPower(cfg, this._hass);
+    };
+  }
+
+  _ovRenderTodo(cfg, hass) {
+    const el = this.shadowRoot.getElementById('fp-todo');
+    if (!el) return;
+    if (!cfg) { if (el.innerHTML) { el.innerHTML = ''; el._tSig = null; } return; }
+    const h = hass, T = k => this.getText(k);
+    if (this._ovTodoItems === undefined && !this._ovTodoBusy) this._ovFetchTodo();   // one list fetch so the preview has items
+    const st = h.states[cfg.entity], n = st ? Number(st.state) : NaN;
+    const expanded = !!this._ovTodoOpen, items = this._ovTodoItems || null;
+    const count = Number.isFinite(n) ? n : (items ? items.length : 0);
+    // the entity's state is the number of open items: when it changes (edited elsewhere) fetch the list again
+    if (Number.isFinite(n) && this._ovTodoCount !== undefined && n !== this._ovTodoCount) this._ovFetchTodo();
+    this._ovTodoCount = Number.isFinite(n) ? n : this._ovTodoCount;
+    const sig = `${count}|${expanded ? 1 : 0}|${items ? items.map(i => i.summary).join('§') : '-'}`;
+    if (sig === el._tSig) return;
+    el._tSig = sig;
+    const name = (st && st.attributes.friendly_name) || T('shopping');
+    const prev = items && items.length ? items.map(i => i.summary).join(', ') : T('nothing_to_buy');
+    el.innerHTML = `<div class="fpo-shop${expanded ? ' expanded' : ''}">
+      <div class="fpo-shtop"><ha-icon class="fpo-cart" icon="mdi:cart"></ha-icon><span class="fpo-shtl">${this._ovEsc(name)}</span>`
+      + `${count > 0 ? `<span class="fpo-shtag">${count}</span>` : ''}<ha-icon class="fpo-shchev" icon="mdi:chevron-down"></ha-icon></div>
+      <div class="fpo-shprev">${this._ovEsc(prev)}</div>
+      <div class="fpo-shbody">
+        <div class="fpo-shadd"><input type="text" placeholder="${this._ovEsc(T('add_item'))}"><button>+</button></div>`
+      + `${items ? (items.length ? items.map(i => `<div class="fpo-shitem"><span class="fpo-shnm">${this._ovEsc(i.summary)}</span><ha-icon class="fpo-shdel" icon="mdi:close" data-sum="${this._ovEsc(i.uid || i.summary)}"></ha-icon></div>`).join('') : `<div class="fpo-shempty">${this._ovEsc(T('empty_list'))}</div>`) : `<div class="fpo-shempty">…</div>`}
+      </div></div>`;
+    el.querySelector('.fpo-shtop').onclick = () => {
+      this._ovTodoOpen = !this._ovTodoOpen;
+      if (this._ovTodoOpen) this._ovFetchTodo();
+      el._tSig = null; this._ovRenderTodo(cfg, this._hass);
+    };
+    const inp = el.querySelector('.fpo-shadd input'), btn = el.querySelector('.fpo-shadd button');
+    if (inp) {
+      const add = () => { const v = inp.value.trim(); if (!v) return; this._dtSvc('todo', 'add_item', { entity_id: cfg.entity, item: v }); inp.value = ''; setTimeout(() => this._ovFetchTodo(), 400); };
+      btn.onclick = e => { e.stopPropagation(); add(); };
+      inp.onkeydown = e => { if (e.key === 'Enter') { e.stopPropagation(); add(); } };
+      inp.onclick = e => e.stopPropagation();
+    }
+    el.querySelectorAll('.fpo-shdel').forEach(d => d.onclick = e => {
+      e.stopPropagation();
+      this._dtSvc('todo', 'remove_item', { entity_id: cfg.entity, item: d.dataset.sum });
+      setTimeout(() => this._ovFetchTodo(), 400);
+    });
+  }
+
+  _ovRenderActive(list = this._activeDevices()) {
+    const box = this.shadowRoot.getElementById('fp-active');
+    if (!box) return;
+    const sig = JSON.stringify(list.map(d => [d.id, d.name, d.sub, d.sev]));
+    if (box._sig === sig) return;
+    box._sig = sig;
+    box.innerHTML = '';
+    for (const d of list) {
+      const b = document.createElement('div');
+      b.className = 'fpo-jchip';
+      b.innerHTML = `<span class="fpo-jdot${d.sev ? ' ' + d.sev : ''}"></span><div class="fpo-jmeta">`
+        + `<div class="fpo-jnm">${this._ovEsc(d.name)}</div>${d.sub ? `<div class="fpo-jst">${this._ovEsc(d.sub)}</div>` : ''}</div>`;
+      b.onclick = () => this.openDevicePopup(d.id);
+      box.appendChild(b);
+    }
+  }
+
+  _ovToW(st) { const v = parseFloat(st.state); if (isNaN(v)) return NaN; return /kw/i.test(st.attributes.unit_of_measurement || 'W') ? v * 1000 : v; }
+  _ovPowerInfo() {
+    const h = this._hass, cfg = this._config.power; if (!h || !cfg) return null;
+    const tot = h.states[cfg.entity];
+    if (tot) { const w = this._ovToW(tot); if (!isNaN(w)) return { w, partial: false }; }
+    const offline = !!tot;
+    let sum = 0, any = false;
+    for (const id of (cfg.devices || [])) { const d = h.states[id]; if (d) { const v = this._ovToW(d); if (!isNaN(v)) { sum += v; any = true; } } }
+    if (any) return { w: sum, partial: true, offline };
+    return offline ? { w: 0, partial: true, offline: true } : null;
+  }
+  _ovGraph(s, max) {
+    const W = 272, H = 104, CHMAX = (max / 1000) * 1.1, n = s.length;
+    const x = i => i / (n - 1) * W, y = v => H - (v / CHMAX) * (H - 8) - 4, cur = s[n - 1];
+    const col = cur > max / 1000 * 0.9 ? '#ff6b6b' : cur > max / 1000 * 0.8 ? '#ffb35c' : '#7ad19a';
+    let area = `M0 ${H} L0 ${y(s[0]).toFixed(1)}`, line = `M0 ${y(s[0]).toFixed(1)}`;
+    s.forEach((p, i) => { const X = x(i).toFixed(1), Y = y(p).toFixed(1); area += ` L${X} ${Y}`; line += ` L${X} ${Y}`; });
+    area += ` L${W} ${H} Z`;
+    const yLim = y(max / 1000).toFixed(1);
+    return `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">`
+      + `<defs><linearGradient id="fp-pgrad" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${col}" stop-opacity=".34"/><stop offset="1" stop-color="${col}" stop-opacity="0"/></linearGradient></defs>`
+      + `<path d="${area}" fill="url(#fp-pgrad)"/><path d="${line}" fill="none" stroke="${col}" stroke-width="2"/>`
+      + `<circle cx="${W}" cy="${y(cur).toFixed(1)}" r="3.4" fill="${col}"/>`
+      + `<line x1="0" y1="${yLim}" x2="${W}" y2="${yLim}" stroke="#ff6b6b" stroke-width="1.4" stroke-dasharray="5 4" opacity=".85"/></svg>`;
+  }
+  async _ovFetchHist(tab) {
+    const h = this._hass, cfg = this._config.power; if (!h || !cfg || !h.connection) return;
+    this._ovHist = this._ovHist || {};
+    if (this._ovHist[tab] && Date.now() - this._ovHist[tab].t < 60000) return;
+    if (this._ovHistBusy === tab) return;
+    this._ovHistBusy = tab;
+    const hours = tab === '1h' ? 1 : tab === '12h' ? 12 : 24;
+    const end = new Date(), start = new Date(end.getTime() - hours * 3600 * 1000);
+    const ents = h.states[cfg.entity] ? [cfg.entity] : (cfg.devices || []).filter(id => h.states[id]);
+    try {
+      const res = await h.connection.sendMessagePromise({ type: 'history/history_during_period',
+        start_time: start.toISOString(), end_time: end.toISOString(), entity_ids: ents,
+        include_start_time_state: true, minimal_response: true, no_attributes: true });
+      const byEnt = {};
+      for (const e of ents) {
+        const arr = (res && res[e]) || [];
+        const kwUnit = h.states[e] && /kw/i.test(h.states[e].attributes.unit_of_measurement || 'W');
+        byEnt[e] = arr.map(pt => ({ t: pt.lu != null ? pt.lu * 1000 : Date.parse(pt.last_changed || pt.lc || 0),
+          v: parseFloat(pt.s != null ? pt.s : pt.state) * (kwUnit ? 1000 : 1) })).filter(pt => !isNaN(pt.v) && !isNaN(pt.t));
+      }
+      const n = hours === 1 ? 30 : hours === 12 ? 48 : 60;
+      this._ovHist[tab] = { t: Date.now(), series: this._ovSampleSum(byEnt, start.getTime(), end.getTime(), n) };
+      if (this._config.power) { const el = this.shadowRoot.getElementById('fp-pwr'); if (el) el._pSig = null; this._ovRenderPower(this._config.power, h); }
+    } catch (e) { /* no history: the widget just shows no graph */ }
+    this._ovHistBusy = null;
+  }
+  _ovSampleSum(byEnt, start, end, n) {
+    const ents = Object.keys(byEnt), idx = {}, cur = {};
+    ents.forEach(e => { idx[e] = 0; cur[e] = 0; });
+    const out = [];
+    for (let i = 0; i < n; i++) {
+      const ts = start + (end - start) * i / (n - 1);
+      for (const e of ents) { const a = byEnt[e]; while (idx[e] < a.length && a[idx[e]].t <= ts) { cur[e] = a[idx[e]].v; idx[e]++; } }
+      let sum = 0; for (const e of ents) sum += cur[e];
+      out.push(sum / 1000);
+    }
+    return out;
+  }
+  _ovFetchTodo() {
+    const h = this._hass, cfg = this._config.todo; if (!h || !cfg || !h.connection) return;
+    if (this._ovTodoBusy) { this._ovTodoAgain = true; return; }
+    this._ovTodoBusy = true; this._ovTodoAgain = false;
+    const done = () => { this._ovTodoBusy = false; if (this._ovTodoAgain) this._ovFetchTodo(); };
+    h.connection.sendMessagePromise({ type: 'todo/item/list', entity_id: cfg.entity }).then(res => {
+      this._ovTodoItems = ((res && res.items) || []).filter(i => i.status !== 'completed');
+      const el = this.shadowRoot.getElementById('fp-todo'); if (el) el._tSig = null;
+      this._ovRenderTodo(cfg, this._hass || h);
+      done();
+    }).catch(done);
+  }
+
   /** HOOK: space covered over the 3D view, {left, right, top, bottom} in px, so the plan is
    *  framed in the free area. Default: the room panel (left, or bottom on narrow cards). */
   getViewInset(roomId) {
-    if (!roomId || !this.$panel) return null;
-    return this.isMobile ? { bottom: this.$panel.offsetHeight } : { left: this.$panel.offsetWidth };
+    if (roomId) return this.$panel ? (this.isMobile ? { bottom: this.$panel.offsetHeight } : { left: this.$panel.offsetWidth }) : null;
+    if (this.isMobile || this._ovHidden) return null;   // overview: inset for the right column
+    const col = this.shadowRoot && this.shadowRoot.getElementById('fp-ovcol');
+    if (!col || col.style.display === 'none') return null;
+    let w = 0; try { w = Math.round(col.getBoundingClientRect().width); } catch (e) { w = 0; }
+    return w > 0 ? { right: w + 24 } : null;
   }
 
   /** HOOK: 'dark' or 'light'. Default from the `theme` option: auto = Home Assistant's dark mode,

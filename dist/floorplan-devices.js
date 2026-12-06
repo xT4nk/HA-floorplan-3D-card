@@ -38,6 +38,11 @@ export const DEVICE_TEXT = {
   vacuum_error: null, vacuum_unavailable: null,
   vacuum_battery: '{state} · {pct}%', start: 'Start', pause: 'Pause', return_home: 'Base', locate: 'Locate',
   suction: 'Suction',
+  // overview (0.5.0)
+  power: 'Power', power_na: 'n/a', meter_offline: 'meter offline', partial: 'partial', other_power: 'Rest',
+  peak: 'peak', average: 'average', threshold: 'limit {v} kW', breakdown: 'Breakdown', fail_safe: 'Auto fail-safe',
+  last_hour: 'last hour', last_12h: 'last 12 hours', last_24h: 'last 24 hours', loading_history: 'loading history…',
+  shopping: 'Shopping list', nothing_to_buy: 'nothing to buy', add_item: 'Add an item…', empty_list: 'the list is empty',
 };
 
 export const DEVICE_CSS = `

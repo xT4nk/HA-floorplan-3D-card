@@ -78,9 +78,9 @@ test('room label uses the sensor chosen for the area in Home Assistant', () => {
   const el = mount();
   const kitchen = el._model.rooms.find(r => r.id === 'kitchen');
   el.hass = fakeHass();
-  assert.equal(el.getRoomState(kitchen).sub, '200.0°');          // no choice: first sensor found
-  el.hass = fakeHass({ kitchenTemp: 'sensor.kitchen_temperature' });
-  assert.equal(el.getRoomState(kitchen).sub, '21.5°');
+  assert.equal(el.getRoomState(kitchen).sub, '21.5°');           // no choice: first sensor with a room's value (not the oven)
+  el.hass = fakeHass({ kitchenTemp: 'sensor.a_oven_temperature' });
+  assert.equal(el.getRoomState(kitchen).sub, '200.0°');          // the one chosen in HA wins
   kitchen.temperature = false;                                    // `temperature: false`
   assert.equal(el.getRoomState(kitchen).sub, null);
 });
@@ -915,4 +915,225 @@ test('climate popup: no temperature controls when the device has no settable tar
   assert.equal(pop.querySelector('.cdial'), null);
   assert.equal(pop.querySelector('.crange'), null);
   assert.ok(pop.querySelector('.cro'));
+});
+
+// ---------------------------------------------------------------- 0.5.0 foundation: config + active devices
+test('config: power, todo and active are validated', () => {
+  const el = mount();
+  assert.throws(() => el.setConfig({ ...JSON.parse(JSON.stringify(DEMO_PLAN)), power: { max: 3000 } }), /"power"/);        // no entity
+  assert.throws(() => el.setConfig({ ...JSON.parse(JSON.stringify(DEMO_PLAN)), power: { entity: 'sensor.p', warn: 2 } }), /"power"/); // warn out of 0..1
+  assert.throws(() => el.setConfig({ ...JSON.parse(JSON.stringify(DEMO_PLAN)), todo: { entity: 'sensor.x' } }), /"todo"/);  // not a todo.
+  assert.throws(() => el.setConfig({ ...JSON.parse(JSON.stringify(DEMO_PLAN)), active: 'x' }), /"active"/);
+  // valid ones do not throw
+  el.setConfig({ ...JSON.parse(JSON.stringify(DEMO_PLAN)), power: { entity: 'sensor.p', max: 3000, warn: 0.8, devices: ['sensor.w'], switch: 'input_boolean.ls' },
+    todo: { entity: 'todo.shopping' }, active: false });
+});
+
+test('active devices: climate on, vacuum cleaning, media playing; cover idle and off climate excluded', () => {
+  const el = mount();
+  const h = fakeHass({ states: [
+    st('climate.liv', 'heat', { friendly_name: 'Heater', temperature: 21 }),
+    st('climate.off', 'off', { friendly_name: 'AC' }),
+    st('vacuum.rob', 'cleaning', { friendly_name: 'Robot' }),
+    st('media_player.tv', 'playing', { friendly_name: 'TV', media_title: 'Film' }),
+    st('cover.win', 'open', { current_position: 100, friendly_name: 'Shutter' }),
+    st('switch.boiler', 'on', { friendly_name: 'Boiler' }),
+  ] });
+  for (const id of ['climate.liv', 'climate.off', 'vacuum.rob', 'media_player.tv', 'cover.win', 'switch.boiler'])
+    h.entities[id] = { entity_id: id, area_id: 'living_room' };
+  el.hass = h;
+  const ids = el._activeDevices().map(d => d.id).sort();
+  assert.deepEqual(ids, ['climate.liv', 'media_player.tv', 'vacuum.rob']);
+  assert.equal(el._activeDevices().find(d => d.id === 'climate.liv').label, 'Heater · 21°');
+  assert.equal(el._activeDevices().find(d => d.id === 'media_player.tv').label, 'Film');
+});
+
+test('active devices: the `active` option adds entities; active:false turns them off', () => {
+  const el = mount(Floorplan3DCard, { active: ['switch.boiler'] });
+  const h = fakeHass({ states: [st('switch.boiler', 'on', { friendly_name: 'Boiler' })] });
+  h.entities['switch.boiler'] = { entity_id: 'switch.boiler', area_id: null };   // not in an area, but listed
+  el.hass = h;
+  assert.deepEqual(el._activeDevices().map(d => d.id), ['switch.boiler']);
+  el.setConfig({ ...JSON.parse(JSON.stringify(DEMO_PLAN)), active: false });
+  el.hass = h;
+  assert.deepEqual(el._activeDevices(), []);
+});
+
+// ---------------------------------------------------------------- 0.5.0 overview widgets (DOM)
+function ovHass(states, ws = () => ({})) {
+  const h = fakeHass({ states });
+  h.calls = []; h.ws = [];
+  h.callService = (domain, service, data) => h.calls.push([domain, service, data]);
+  h.connection = { sendMessagePromise: async m => { h.ws.push(m); return ws(m); } };
+  return h;
+}
+const sr = el => el.shadowRoot;
+
+test('overview: no power, todo or active device → the column is hidden', () => {
+  const el = mount();
+  el.hass = ovHass([]);
+  assert.equal(sr(el).getElementById('fp-ovcol').style.display, 'none');
+  assert.equal(sr(el).getElementById('fp-pwr').innerHTML, '');
+  assert.equal(el.getViewInset(null), null);
+});
+
+test('power: value, bar and colours follow max and warn', () => {
+  const el = mount(Floorplan3DCard, { power: { entity: 'sensor.home_power', max: 3000, warn: 0.8 } });
+  el.hass = ovHass([st('sensor.home_power', '1500', { unit_of_measurement: 'W', friendly_name: 'Home' })]);
+  const p = sr(el).getElementById('fp-pwr');
+  assert.equal(p.querySelector('.fpo-pwrkw').innerHTML, '1.50');
+  assert.match(p.querySelector('.fpo-pwrbar i').attrs.style, /width:50\.0%;background:#7ad19a/);
+  assert.equal(sr(el).getElementById('fp-ovcol').style.display, '');
+  el.hass = ovHass([st('sensor.home_power', '2.6', { unit_of_measurement: 'kW' })]);   // kW, above warn
+  assert.equal(p.querySelector('.fpo-pwrkw').innerHTML, '2.60');
+  assert.match(p.querySelector('.fpo-pwrbar i').attrs.style, /background:#ffb35c/);
+  el.hass = ovHass([st('sensor.home_power', '2900', { unit_of_measurement: 'W' })]);    // above 90%
+  assert.match(p.querySelector('.fpo-pwrbar i').attrs.style, /background:#ff6b6b/);
+});
+
+test('power: meter missing → n/a; meter offline → partial sum of the devices', () => {
+  const el = mount(Floorplan3DCard, { power: { entity: 'sensor.home_power', devices: ['sensor.oven_w'] } });
+  el.hass = ovHass([]);
+  assert.ok(sr(el).getElementById('fp-pwr').querySelector('.fpo-pwrtag.na'));
+  el.hass = ovHass([st('sensor.home_power', 'unavailable'), st('sensor.oven_w', '800', { unit_of_measurement: 'W' })]);
+  const p = sr(el).getElementById('fp-pwr');
+  assert.equal(p.querySelector('.fpo-pwrkw').innerHTML, '0.80');
+  assert.ok(p.querySelector('.fpo-pwrtag.warn'));     // meter offline
+});
+
+test('power: expanding fetches history once, draws the graph, the breakdown and the fail-safe switch', async () => {
+  const now = Date.now() / 1000;
+  const el = mount(Floorplan3DCard, { power: { entity: 'sensor.home_power', max: 3000, devices: ['sensor.oven_w'], switch: 'input_boolean.ls' } });
+  const states = [st('sensor.home_power', '1000', { unit_of_measurement: 'W' }),
+    st('sensor.oven_w', '600', { unit_of_measurement: 'W', friendly_name: 'Oven' }), st('input_boolean.ls', 'on')];
+  const h = ovHass(states, m => m.type === 'history/history_during_period'
+    ? { 'sensor.home_power': [{ s: '500', lu: now - 3000 }, { s: '1200', lu: now - 600 }] } : {});
+  el.hass = h;
+  const p = sr(el).getElementById('fp-pwr');
+  assert.equal(p.querySelector('svg'), null);
+  p.querySelector('.fpo-pwrtop').click();
+  await tick(); await tick();
+  assert.equal(h.ws.filter(m => m.type === 'history/history_during_period').length, 1);
+  assert.deepEqual(h.ws[0].entity_ids, ['sensor.home_power']);
+  assert.ok(p.querySelector('.fpo-pwr.expanded'));
+  assert.ok(p.querySelector('svg path'));
+  const legend = p.querySelectorAll('.fpo-pwrlg .fpo-nm').map(n => n.innerHTML);
+  assert.deepEqual(legend, ['Oven', 'Rest']);       // 1000 W total, 600 W listed → 400 W rest
+  p.querySelector('[data-auto]').click();
+  assert.deepEqual(h.calls.pop(), ['input_boolean', 'toggle', { entity_id: 'input_boolean.ls' }]);
+  // collapsing and expanding again within a minute does not ask for history again
+  p.querySelector('.fpo-pwrtop').click(); p.querySelector('.fpo-pwrtop').click();
+  await tick();
+  assert.equal(h.ws.filter(m => m.type === 'history/history_during_period').length, 1);
+});
+
+test('shopping: count chip, items from the list, add and remove call the todo services', async () => {
+  const el = mount(Floorplan3DCard, { todo: { entity: 'todo.fpo-shopping' } });
+  let items = [{ uid: 'a1', summary: 'Milk', status: 'needs_action' }, { uid: 'b2', summary: 'Eggs <6>', status: 'needs_action' },
+    { uid: 'c3', summary: 'Old', status: 'completed' }];
+  const h = ovHass([st('todo.fpo-shopping', '2', { friendly_name: 'Shopping' })], m => m.type === 'todo/item/list' ? { items } : {});
+  el.hass = h;
+  await tick(); await tick();
+  const t = sr(el).getElementById('fp-todo');
+  assert.equal(t.querySelector('.fpo-shtag').innerHTML, '2');
+  const prev = t.querySelector('.fpo-shprev');
+  assert.equal(prev.childNodes.length, 1);                 // escaped: text, not an element
+  assert.equal(prev.childNodes[0].data, 'Milk, Eggs <6>'); // and the completed item is left out
+  t.querySelector('.fpo-shtop').click();
+  await tick(); await tick();
+  assert.equal(t.querySelectorAll('.fpo-shitem').length, 2);
+  t.querySelector('.fpo-shdel').click();
+  assert.deepEqual(h.calls.pop(), ['todo', 'remove_item', { entity_id: 'todo.fpo-shopping', item: 'a1' }]);
+  const inp = t.querySelector('.fpo-shadd input');
+  inp.value = '  Bread '; t.querySelector('.fpo-shadd button').click();
+  assert.deepEqual(h.calls.pop(), ['todo', 'add_item', { entity_id: 'todo.fpo-shopping', item: 'Bread' }]);
+  // edited elsewhere: the entity's count changes → the list is fetched again
+  const before = h.ws.filter(m => m.type === 'todo/item/list').length;
+  items = [{ uid: 'b2', summary: 'Eggs <6>', status: 'needs_action' }];
+  h.states['todo.fpo-shopping'] = { entity_id: 'todo.fpo-shopping', state: '1', attributes: { friendly_name: 'Shopping' } };
+  el.hass = { ...h };
+  await tick(); await tick();
+  assert.ok(h.ws.filter(m => m.type === 'todo/item/list').length > before);
+  assert.equal(t.querySelectorAll('.fpo-shitem').length, 1);
+});
+
+test('active chips: one per device at work; tap opens its popup', () => {
+  const el = mount();
+  const h = ovHass([st('vacuum.rob', 'cleaning', { friendly_name: 'Robot' }), st('media_player.tv', 'idle', { friendly_name: 'TV' })]);
+  h.entities['vacuum.rob'] = { entity_id: 'vacuum.rob', area_id: 'living_room' };
+  h.entities['media_player.tv'] = { entity_id: 'media_player.tv', area_id: 'living_room' };
+  el.hass = h;
+  const chips = sr(el).getElementById('fp-active').querySelectorAll('.fpo-jchip');
+  assert.equal(chips.length, 1);
+  assert.equal(chips[0].querySelector('.fpo-jnm').innerHTML, 'Robot');
+  let opened = null; el.openDevicePopup = id => { opened = id; };
+  chips[0].click();
+  assert.equal(opened, 'vacuum.rob');
+});
+
+test('overview column: hide/show is remembered and frees the right inset', () => {
+  const el = mount(Floorplan3DCard, { power: { entity: 'sensor.home_power' } });
+  el.hass = ovHass([st('sensor.home_power', '100', { unit_of_measurement: 'W' })]);
+  const col = sr(el).getElementById('fp-ovcol');
+  col.clientWidth = 292;
+  assert.deepEqual(el.getViewInset(null), { right: 316 });
+  sr(el).getElementById('fp-ovhide').click();
+  assert.ok(col.classList.contains('hidden'));
+  assert.equal(localStorage.getItem('fp3d:ov-hidden'), '1');
+  assert.equal(el.getViewInset(null), null);
+  sr(el).getElementById('fp-ovshow').click();
+  assert.equal(localStorage.getItem('fp3d:ov-hidden'), '0');
+  assert.deepEqual(el.getViewInset(null), { right: 316 });
+});
+
+test('a subclass with its own power widget (same old names) is left alone by the overview', async () => {
+  // like a home card built on the engine: its own _renderPower/_pwrGraph/_sampleSum/_fetchPwrHist, its own
+  // _pwrExpanded/_pwrTab fields, an element #pwr and classes .pwr/.shop/.jchip in its overlay
+  let called = 0;
+  const House = B => class extends B {
+    _renderPower() { called++; } _pwrGraph() { called++; } _sampleSum() { called++; } async _fetchPwrHist() { called++; }
+    onSceneReady() { this.overlay.insertAdjacentHTML('beforeend', '<div id="pwr"><div class="pwr">house</div></div><div class="jchip">x</div>'); }
+  };
+  const el = mount(House(Floorplan3DCard), { power: { entity: 'sensor.home_power' }, active: false });
+  el._pwrExpanded = true; el._pwrTab = '24h';
+  const h = ovHass([st('sensor.home_power', '900', { unit_of_measurement: 'W' })]);
+  el.hass = h;
+  el.onSceneReady();
+  el.hass = { ...h };
+  assert.equal(called, 0);                                                   // the engine never calls them
+  assert.equal(sr(el).getElementById('fp-pwr').querySelector('.fpo-pwrkw').innerHTML, '0.90');
+  assert.ok(!sr(el).getElementById('fp-pwr').querySelector('.fpo-pwr.expanded'));   // its _pwrExpanded is not ours
+  assert.equal(sr(el).getElementById('pwr').querySelector('.pwr').innerHTML, 'house');
+  for (const k of Object.getOwnPropertyNames(Floorplan3DCard.prototype).filter(k => /^_ov/.test(k)))
+    assert.equal(typeof el[k], 'function');                                  // the _ov names exist
+  // with no power, no todo and active:false the engine's column stays out of the way
+  const el2 = mount(House(Floorplan3DCard), { active: false });
+  el2.hass = ovHass([st('climate.liv', 'heat', { friendly_name: 'Heater' })]);
+  assert.equal(sr(el2).getElementById('fp-ovcol').style.display, 'none');
+  assert.equal(el2.getViewInset(null), null);
+});
+
+test('getActiveInfo: a listed Home Connect appliance in "run" gets a chip; the hook can rename it', () => {
+  const el = mount(Floorplan3DCard, { active: ['sensor.oven_state'] });
+  el.hass = ovHass([st('sensor.oven_state', 'run', { friendly_name: 'Oven state' })]);
+  assert.deepEqual(el._activeDevices().map(d => d.name), ['Oven state']);
+  const Mine = B => class extends B {
+    getActiveInfo(id, s, listed) { return id === 'sensor.oven_state' && s.state === 'run' ? { name: 'Oven', sub: '180°C', sev: null } : super.getActiveInfo(id, s, listed); }
+  };
+  const el2 = mount(Mine(Floorplan3DCard), { active: ['sensor.oven_state'] });
+  el2.hass = ovHass([st('sensor.oven_state', 'run')]);
+  const chip = sr(el2).getElementById('fp-active').querySelector('.fpo-jchip');
+  assert.equal(chip.querySelector('.fpo-jnm').innerHTML, 'Oven');
+  assert.equal(chip.querySelector('.fpo-jst').innerHTML, '180°C');
+});
+
+test('room temperature: an oven in the area is not taken for the room', () => {
+  const el = mount();
+  const kitchen = el._model.rooms.find(r => r.id === 'kitchen');
+  const h = fakeHass();                                        // kitchen: sensor.a_oven_temperature 200, kitchen 21.5
+  el.hass = h;
+  assert.equal(el._roomSensor(kitchen, 'temperature', el.areaEntities(kitchen)), 'sensor.kitchen_temperature');
+  h.areas.kitchen.temperature_entity_id = 'sensor.a_oven_temperature';   // chosen in HA: the owner knows best
+  el.hass = { ...h };
+  assert.equal(el._roomSensor(kitchen, 'temperature', el.areaEntities(kitchen)), 'sensor.a_oven_temperature');
 });

@@ -95,8 +95,9 @@ customElements.define('my-home-card', MyHomeCard);
 | `vacuumCard(id)` | from `vacuum_cards` | the X20+ Vacuum Card config of a vacuum (`{ …its options }`), or `null`. With a config and the card installed, the vacuum's popup shows that card |
 | `mediaRemote(id)` | from `media_remotes` | the [TV Remote Card](https://github.com/xT4nk/HA-TV-Remote-Card) config of a media player (`{ remote, …its options }`), or `null`. With a config and the card installed, the media popup gets a Remote tab |
 | `onOpeningTap(opening)` | the popup of `cover` (more-info with `tiles: native`), else more-info of `contact` | `opening` has `id, type, name, cover, contact, rooms, center…` |
+| `getActiveInfo(id, state, listed)` | climate on, vacuum cleaning or returning, media playing, cover moving; an entity of the `active` option also when on or running (`on`, `run`, `running`…) | `{ name, sub, sev }` for a chip in the overview (`sev`: `null`, `'warn'` or `'alert'` colours the dot), or `null`. `listed` = the entity is in `active`. Called for the entities of the plan's areas and those in `active` |
 | `getRoomMeta(room, state)` | `"16.6 m² · 21.4° · 48%"` | second line of the panel header; `''` hides it |
-| `getViewInset(roomId)` | the panel: `{left}`, or `{bottom}` on narrow cards; `null` in the overview | `{left, right, top, bottom}` in px covered over the 3D view; the plan is framed in the rest. Call `refreshInset()` when your overlays change size |
+| `getViewInset(roomId)` | the panel: `{left}`, or `{bottom}` on narrow cards; in the overview `{right}` for the overview column when it shows, else `null` | `{left, right, top, bottom}` in px covered over the 3D view; the plan is framed in the rest. Call `refreshInset()` when your overlays change size |
 | `getTheme()` | from the `theme` option (`auto`, `sun`, `dark`, `light`) | return `'dark'` or `'light'`; called on every `hass` update |
 | `onSceneReady(scene)` | — | once per config; `scene.addToRoom(roomId, object3D)` |
 | `onHassUpdate(hass)` | — | after the scene has been updated |
@@ -119,6 +120,12 @@ fields without clashing with the hooks above.
 `room` objects are the normalized rooms: `id, name, area, poly, bbox, labelAt, floor, entities, exclude,
 lights, temperature, humidity, walls, railing, part_of, disabled, raw` (`raw` is the YAML as written, so you
 can add your own keys to it).
+
+### Overview column and your own overlays
+The overview column (`power`, `todo`, the chips of the devices at work) is drawn only when it has something to
+show. A card with its own column should set `active: false` and leave out `power` and `todo`, so nothing of the
+card's column appears. The column's internals are named `_ov…` (methods and fields), `fp-…` (ids) and `fpo-…`
+(classes): keep your own names out of these, so a subclass never replaces or styles them by accident.
 
 ## Device tiles in another card
 `DeviceTiles` works without the 3D view. The host needs `this._hass`, a shadow root with an element
