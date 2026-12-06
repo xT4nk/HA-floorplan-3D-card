@@ -20,13 +20,13 @@
  * modules after an update (HACS versions only this file's URL). Bump VERSION
  * and every ?v= together; tests/release.test.mjs checks it.
  */
-import { normalizeConfig, buildPlan } from './floorplan-geometry.js?v=0.4.2';
-import { FloorplanScene, THREE } from './floorplan-scene.js?v=0.4.2';
-import { DEMO_PLAN } from './floorplan-demo.js?v=0.4.2';
-import { DeviceTiles, DEVICE_CSS, DEVICE_TEXT } from './floorplan-devices.js?v=0.4.2';
+import { normalizeConfig, buildPlan } from './floorplan-geometry.js?v=0.4.3';
+import { FloorplanScene, THREE } from './floorplan-scene.js?v=0.4.3';
+import { DEMO_PLAN } from './floorplan-demo.js?v=0.4.3';
+import { DeviceTiles, DEVICE_CSS, DEVICE_TEXT } from './floorplan-devices.js?v=0.4.3';
 
 export { THREE, FloorplanScene, normalizeConfig, buildPlan, DeviceTiles, DEVICE_CSS, DEVICE_TEXT };
-export const VERSION = '0.4.2';
+export const VERSION = '0.4.3';
 
 const DOMAIN_ORDER = ['light', 'climate', 'cover', 'fan', 'media_player', 'switch', 'vacuum', 'lock',
   'humidifier', 'water_heater', 'sensor', 'binary_sensor', 'camera', 'scene', 'script', 'button'];
@@ -178,6 +178,9 @@ export class Floorplan3DCard extends DeviceTiles(HTMLElement) {
     if (config.media_remotes !== undefined && (!Array.isArray(config.media_remotes) || config.media_remotes.some(r =>
       !r || typeof r !== 'object' || typeof r.media_player !== 'string' || !r.media_player.startsWith('media_player.'))))
       throw new Error('floorplan-3d-card: "media_remotes" must be a list of { media_player, remote, …TV Remote Card options }');
+    if (config.vacuum_cards !== undefined && (!Array.isArray(config.vacuum_cards) || config.vacuum_cards.some(r =>
+      !r || typeof r !== 'object' || typeof r.vacuum !== 'string' || !r.vacuum.startsWith('vacuum.'))))
+      throw new Error('floorplan-3d-card: "vacuum_cards" must be a list of { vacuum, …X20+ Vacuum Card options }');
     this._config = config;
     this._model = model;
     this._plan = plan;
@@ -496,6 +499,11 @@ export class Floorplan3DCard extends DeviceTiles(HTMLElement) {
   /** HOOK (DeviceTiles): the TV Remote Card config of a media player, from the `media_remotes` option. */
   mediaRemote(id) {
     return (this._config.media_remotes || []).find(r => r.media_player === id) || null;
+  }
+
+  /** HOOK (DeviceTiles): the X20+ Vacuum Card config of a vacuum, from the `vacuum_cards` option. */
+  vacuumCard(id) {
+    return (this._config.vacuum_cards || []).find(r => r.vacuum === id) || null;
   }
 
   /** HOOK: second line of the panel header. Default: "16.6 m² · 21.4° · 48%". Return '' to hide it. */

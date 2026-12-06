@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright © 2026 xT4nk — Floorplan 3D Card, https://github.com/xT4nk/HA-floorplan-3D-card (see LICENSE)
 /* Floorplan 3D Card — device tiles and popups: lights, covers (0.4.0), climate, switches (0.4.1),
- * media players (0.4.2).
+ * media players (0.4.2), vacuums (0.4.3).
  *
  * A mixin, so any card can have them: `class MyCard extends DeviceTiles(HTMLElement)`. The host gives
  * `this._hass`, a shadow root with an element `#fpPop` for the popups, and calls `_dtHass()` from its
@@ -33,6 +33,11 @@ export const DEVICE_TEXT = {
   tab_remote: 'Remote', tab_media: 'Media', muted: 'Muted',
   play_pause: 'Play or pause', previous: 'Previous', next: 'Next', stop: 'Stop',
   mute: 'Mute', volume: 'Volume', volume_up: 'Volume up', volume_down: 'Volume down',
+  // vacuums: vacuum_<state> = the state's name (null = Home Assistant's)
+  vacuum_docked: null, vacuum_cleaning: null, vacuum_returning: null, vacuum_paused: null, vacuum_idle: null,
+  vacuum_error: null, vacuum_unavailable: null,
+  vacuum_battery: '{state} · {pct}%', start: 'Start', pause: 'Pause', return_home: 'Base', locate: 'Locate',
+  suction: 'Suction',
 };
 
 export const DEVICE_CSS = `
@@ -240,8 +245,13 @@ export const DEVICE_CSS = `
     white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .msrc button.act{background:linear-gradient(180deg,rgba(255,205,145,.36),rgba(255,179,92,.24));color:#fff;
     border-color:rgba(255,179,92,.3)}
-  /* TV Remote Card inside the popup: no full-screen height (its min-height is 100vh - --header-height) */
-  .mremote glass-tv-remote-card{display:block;width:100%;border-radius:22px;overflow:hidden;--header-height:100vh}
+  /* TV Remote Card inside the popup: embedded mode makes it flat and full width */
+  .mremote glass-tv-remote-card{display:block;width:100%}
+  .cpc.wide{width:400px}
+  .vcard{width:100%}
+  .vcard x20-vacuum-card{display:block;width:100%}
+  .vbat{display:flex;align-items:center;gap:6px;color:var(--fp-dim);font-size:13px}
+  .vbat ha-icon{--mdc-icon-size:18px}
   .bigtog.act{background:linear-gradient(180deg,rgba(255,205,145,.4),rgba(255,179,92,.26));color:#fff;
     box-shadow:0 0 22px rgba(255,179,92,.4)}
 `;
@@ -265,6 +275,9 @@ const MP = { PAUSE: 1, VOLUME_SET: 4, VOLUME_MUTE: 8, PREVIOUS: 16, NEXT: 32, TU
 const MEDIA_OFF = new Set(['off', 'standby', 'unavailable', 'unknown']);
 const MEDIA_ICON = { tv: 'mdi:television', speaker: 'mdi:speaker', receiver: 'mdi:audio-video' };
 const REMOTE_CARD = 'glass-tv-remote-card';   // TV Remote Card (xT4nk/HA-TV-Remote-Card), when installed
+// vacuums: the bits of supported_features the card uses (VacuumEntityFeature)
+const VF = { PAUSE: 4, STOP: 8, RETURN_HOME: 16, FAN_SPEED: 32, LOCATE: 512, START: 8192 };
+const VACUUM_CARD = 'x20-vacuum-card';        // X20+ Vacuum Card, when installed
 
 export const DeviceTiles = Base => class extends Base {
   // ------------------------------------------------------------ HOOKS
@@ -281,8 +294,12 @@ export const DeviceTiles = Base => class extends Base {
    *  the card installed, the media popup gets a Remote tab with that card in it. */
   mediaRemote(id) { return null; }   // eslint-disable-line no-unused-vars
 
+  /** HOOK: the X20+ Vacuum Card config for a vacuum ({ …its options }) or null. With a config and the card
+   *  installed, the vacuum's popup shows that card instead of the generic controls. */
+  vacuumCard(id) { return null; }   // eslint-disable-line no-unused-vars
+
   // ------------------------------------------------------------ public
-  /** A tile for an entity (light, cover, climate, switch, media player), or null when the domain has none. Returns an element with
+  /** A tile for an entity (light, cover, climate, switch, media player, vacuum), or null when the domain has none. Returns an element with
    *  a `hass` setter; the host pushes every hass update to it. */
   createDeviceTile(id) {
     const dom = id.split('.')[0];
@@ -296,12 +313,13 @@ export const DeviceTiles = Base => class extends Base {
     else if (dom === 'climate') t = this._dtClimateTile(id);
     else if (dom === 'switch') t = this._dtSwitchTile(id);
     else if (dom === 'media_player') t = this._dtMediaTile(id);
+    else if (dom === 'vacuum') t = this._dtVacuumTile(id);
     if (!t) return null;
     Object.defineProperty(t.cell, 'hass', { configurable: true, set: () => t.update() });
     return t.cell;
   }
 
-  /** Opens the popup of an entity (light, cover, climate, switch, media player); other domains, and plain on/off lights, get more-info. */
+  /** Opens the popup of an entity (light, cover, climate, switch, media player, vacuum); other domains, and plain on/off lights, get more-info. */
   openDevicePopup(id) {
     const h = this._hass, dom = id.split('.')[0];
     if (!h || !h.states[id]) { this._dtMoreInfo(id); return; }
@@ -315,9 +333,9 @@ export const DeviceTiles = Base => class extends Base {
         return;
       }
       this._dtShowPopup(target.rep, card => this._dtLightPopup(target, card), () => this._dtWarnFor(target.ids));
-    } else if (dom === 'cover' || dom === 'climate' || dom === 'switch' || dom === 'media_player') {
+    } else if (['cover', 'climate', 'switch', 'media_player', 'vacuum'].includes(dom)) {
       const build = { cover: this._dtCoverPopup, climate: this._dtClimatePopup, switch: this._dtSwitchPopup,
-        media_player: this._dtMediaPopup }[dom];
+        media_player: this._dtMediaPopup, vacuum: this._dtVacuumPopup }[dom];
       this._dtShowPopup(id, card => build.call(this, id, card), () => this._dtWarnFor([id]));
     } else this._dtMoreInfo(id);
   }
@@ -1268,7 +1286,7 @@ export const DeviceTiles = Base => class extends Base {
     let rc = null;
     const rcfg = this.mediaRemote(id);
     if (rcfg && customElements.get(REMOTE_CARD)) {
-      try { rc = document.createElement(REMOTE_CARD); rc.setConfig({ media_player: id, ...rcfg }); }
+      try { rc = document.createElement(REMOTE_CARD); rc.setConfig({ media_player: id, embedded: true, ...rcfg }); }
       catch (e) { console.warn('floorplan-3d-card: TV Remote Card config', e); rc = null; }
     }
     const b = document.createElement('div');
@@ -1383,6 +1401,167 @@ export const DeviceTiles = Base => class extends Base {
       }
       src.hidden = !list.length;
       src.querySelectorAll('button').forEach(x => x.classList.toggle('act', x.dataset.src === a.source));
+    };
+  }
+
+  // ------------------------------------------------------------ vacuums
+  _dtVacHas(st, bits) { return !!st && ((st.attributes.supported_features || 0) & bits) !== 0; }
+  _dtVacLabel(st) {
+    const key = 'vacuum_' + st.state;
+    if (key in DEVICE_TEXT) return this._dtLabel(key, st);
+    try { if (this._hass.formatEntityState) return this._hass.formatEntityState(st); } catch (e) { /* raw below */ }
+    return st.state;
+  }
+  /** Battery %: the vacuum's attribute, else a battery sensor of the same device (newer integrations). */
+  _dtVacBattery(id, st) {
+    if (typeof st.attributes.battery_level === 'number') return st.attributes.battery_level;
+    const h = this._hass, e = h.entities && h.entities[id];
+    if (!e || !e.device_id) return null;
+    this._dtVacBat = this._dtVacBat || {};
+    let bid = this._dtVacBat[id];
+    if (!bid || this._dtVacBatRef !== h.entities) {
+      this._dtVacBatRef = h.entities;
+      bid = Object.keys(h.entities).find(x => x.startsWith('sensor.') && h.entities[x].device_id === e.device_id
+        && h.states[x] && h.states[x].attributes.device_class === 'battery');
+      if (bid) this._dtVacBat[id] = bid;
+    }
+    const b = bid && h.states[bid], v = b ? parseFloat(b.state) : NaN;
+    return Number.isFinite(v) ? v : null;
+  }
+  /** Start, or pause / stop while it cleans or goes back. */
+  _dtVacMain(id) {
+    const st = this._dtSt(id);
+    if (!st) return;
+    const e = { entity_id: id };
+    if (st.state === 'cleaning' && this._dtVacHas(st, VF.PAUSE)) this._dtCmd('vacuum', 'pause', e, { state: 'paused' }, 15000);
+    else if (st.state === 'cleaning' || st.state === 'returning') this._dtCmd('vacuum', 'stop', e, { state: 'idle' }, 15000);
+    else this._dtCmd('vacuum', 'start', e, { state: 'cleaning' }, 15000);
+  }
+  _dtVacMainLook(st) {
+    if (st.state === 'cleaning' && this._dtVacHas(st, VF.PAUSE)) return ['mdi:pause', 'pause'];
+    if (st.state === 'cleaning' || st.state === 'returning') return ['mdi:stop', 'stop'];
+    return ['mdi:play', 'start'];
+  }
+
+  _dtVacuumTile(id) {
+    const cell = document.createElement('div');
+    cell.className = 'wide';
+    const el = document.createElement('div');
+    el.className = 'ct vacuum';
+    el.innerHTML = `<div class="ctr">
+        <div class="cic"><ha-icon icon="mdi:robot-vacuum"></ha-icon></div>
+        <div class="cmeta"><div class="cnm"></div><div class="cstt"></div></div>
+        <ha-icon class="alert" icon="mdi:alert" hidden></ha-icon>
+      </div>
+      <div class="cb">
+        <button data-a="main"><ha-icon icon="mdi:play"></ha-icon></button>
+        <button data-a="home"><ha-icon icon="mdi:home-import-outline"></ha-icon></button>
+      </div>`;
+    cell.appendChild(el);
+    const q = sel => el.querySelector(sel);
+    const nm = q('.cnm'), stt = q('.cstt'), ic = q('.cic ha-icon'), alert = q('.alert'),
+      bMain = q('[data-a=main]'), bHome = q('[data-a=home]');
+    bHome.setAttribute('aria-label', this._dtT('return_home'));
+    el.addEventListener('click', () => this.openDevicePopup(id));
+    bMain.addEventListener('click', e => { e.stopPropagation(); this._dtPress(bMain); this._dtVacMain(id); });
+    bHome.addEventListener('click', e => {
+      e.stopPropagation(); this._dtPress(bHome);
+      this._dtCmd('vacuum', 'return_to_base', { entity_id: id }, { state: 'returning' }, 15000);
+    });
+    const update = () => {
+      const st = this._dtSt(id);
+      if (!st) return;
+      const active = st.state === 'cleaning' || st.state === 'returning';
+      el.classList.toggle('on', active);
+      nm.textContent = st.attributes.friendly_name || id;
+      ic.setAttribute('icon', st.attributes.icon || 'mdi:robot-vacuum');
+      const word = this._dtVacLabel(st), bat = this._dtVacBattery(id, st);
+      stt.textContent = bat === null ? word : this._dtT('vacuum_battery', { state: word, pct: Math.round(bat) });
+      const [icon, label] = this._dtVacMainLook(st);
+      bMain.querySelector('ha-icon').setAttribute('icon', icon);
+      bMain.setAttribute('aria-label', this._dtT(label));
+      bMain.hidden = !this._dtVacHas(st, VF.START | VF.PAUSE | VF.STOP);
+      bHome.hidden = !this._dtVacHas(st, VF.RETURN_HOME);
+      bHome.disabled = st.state === 'docked';
+      q('.cb').hidden = bMain.hidden && bHome.hidden;
+      const ws = this._dtWarnFor([id]);
+      alert.hidden = !ws.length; alert.title = ws.join(' · ');
+    };
+    return { cell, update };
+  }
+
+  /** The X20+ Vacuum Card when configured (vacuumCard) and installed; else state, battery, start / pause,
+   *  base, locate and the suction power (fan_speed_list). */
+  _dtVacuumPopup(id, card) {
+    this._dtPopHeader(card, id);
+    const b = document.createElement('div');
+    b.className = 'cpb';
+    card.appendChild(b);
+    const vcfg = this.vacuumCard(id);
+    if (vcfg && customElements.get(VACUUM_CARD)) {
+      try {
+        const vc = document.createElement(VACUUM_CARD);
+        const { vacuum, ...opts } = vcfg;   // eslint-disable-line no-unused-vars
+        vc.setConfig({ header: false, embedded: true, ...opts, entity: id });
+        const box = document.createElement('div');
+        box.className = 'vcard';
+        box.appendChild(vc);
+        b.appendChild(box);
+        card.classList.add('wide');
+        return () => { vc.hass = this._hass; };
+      } catch (e) { console.warn('floorplan-3d-card: X20+ Vacuum Card config', e); b.innerHTML = ''; }
+    }
+    b.innerHTML = `<div class="cbig"><span class="v"></span><small></small></div>
+      <div class="vbat"><ha-icon icon="mdi:battery"></ha-icon><span></span></div>
+      <div class="cbtns">
+        <button data-a="main"><ha-icon icon="mdi:play"></ha-icon><b></b></button>
+        <button data-a="home"><ha-icon icon="mdi:home-import-outline"></ha-icon><b></b></button>
+        <button data-a="locate"><ha-icon icon="mdi:map-marker-radius"></ha-icon><b></b></button>
+      </div>
+      <div class="cseg amber vfan"></div>`;
+    const q = sel => b.querySelector(sel);
+    const vv = q('.cbig .v'), sm = q('.cbig small'), bat = q('.vbat'), main = q('[data-a=main]'),
+      home = q('[data-a=home]'), loc = q('[data-a=locate]'), fan = q('.vfan');
+    home.querySelector('b').textContent = this._dtT('return_home');
+    loc.querySelector('b').textContent = this._dtT('locate');
+    main.onclick = () => this._dtVacMain(id);
+    home.onclick = () => this._dtCmd('vacuum', 'return_to_base', { entity_id: id }, { state: 'returning' }, 15000);
+    loc.onclick = () => this._dtSvc('vacuum', 'locate', { entity_id: id });
+    let fanKey = null;
+    return () => {
+      const st = this._dtSt(id);
+      if (!st) return;
+      const a = st.attributes, level = this._dtVacBattery(id, st);
+      vv.textContent = this._dtVacLabel(st);
+      sm.textContent = a.status && a.status !== st.state ? String(a.status) : '';
+      bat.hidden = level === null;
+      if (level !== null) {
+        bat.querySelector('span').textContent = `${Math.round(level)}%`;
+        bat.querySelector('ha-icon').setAttribute('icon', level <= 15 ? 'mdi:battery-alert' : 'mdi:battery');
+      }
+      const [icon, label] = this._dtVacMainLook(st);
+      main.querySelector('ha-icon').setAttribute('icon', icon);
+      main.querySelector('b').textContent = this._dtT(label);
+      main.hidden = !this._dtVacHas(st, VF.START | VF.PAUSE | VF.STOP);
+      home.hidden = !this._dtVacHas(st, VF.RETURN_HOME);
+      home.disabled = st.state === 'docked';
+      loc.hidden = !this._dtVacHas(st, VF.LOCATE);
+      const speeds = this._dtVacHas(st, VF.FAN_SPEED) && Array.isArray(a.fan_speed_list) ? a.fan_speed_list : [];
+      const key = JSON.stringify(speeds);
+      if (key !== fanKey) {
+        fanKey = key;
+        fan.innerHTML = '';
+        for (const s of speeds) {
+          const x = document.createElement('button');
+          x.textContent = s; x.title = s; x.dataset.s = s;
+          x.onclick = () => this._dtCmd('vacuum', 'set_fan_speed', { entity_id: id, fan_speed: s },
+            { attributes: { fan_speed: s } }, 10000);
+          fan.appendChild(x);
+        }
+        fan.setAttribute('aria-label', this._dtT('suction'));
+      }
+      fan.hidden = !speeds.length;
+      fan.querySelectorAll('button').forEach(x => x.classList.toggle('act', x.dataset.s === a.fan_speed));
     };
   }
 };

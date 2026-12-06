@@ -8,10 +8,11 @@ Describe the rooms and where the doors and windows are; the walls are built for 
 - **Tap a room**: the camera flies in, the other rooms fade out, and a side panel shows that room's Home
   Assistant **area**: temperature, humidity and motion as chips, the rest as native tile cards grouped in
   sections (Lights, Covers, Climate…), with one switch for all the lights of the room.
-- **Tiles and popups of its own** for lights, covers, climate, switches and media players: brightness bar,
+- **Tiles and popups of its own** for lights, covers, climate, switches, media players and vacuums: brightness bar,
   colour and colour temperature, shutter drawn in the popup and dragged to a position, a dial for the target
   temperature with modes, fan, swing and filter hours, now playing with artwork, volume and sources (and the
-  [TV Remote Card](https://github.com/xT4nk/HA-TV-Remote-Card) in a tab, when installed), warnings for low
+  [TV Remote Card](https://github.com/xT4nk/HA-TV-Remote-Card) in a tab, when installed), start / pause / base
+  and suction for vacuums (with the X20+ Vacuum Card for the Xiaomi X20+, when installed), warnings for low
   battery or unavailable devices.
   The tile answers the tap at once, even when the device reports back late. Other domains use Home Assistant's
   tile cards (more coming).
@@ -84,6 +85,7 @@ How walls are made: every room edge becomes a wall; where two rooms touch, the s
 | `door_width` / `window_width` | `80` / `120` | Defaults when `width` is omitted |
 | `tiles` | `custom` | `custom`: the card's tiles and popups where it has them; `native`: Home Assistant's tile cards and more-info |
 | `light_groups` | — | Lights shown and driven as one tile: `- { name: TV lamps, icon: mdi:lamps, entities: [light.a, light.b] }` |
+| `vacuum_cards` | — | The popup of a vacuum shows the X20+ Vacuum Card (install it first) instead of the generic controls: `- { vacuum: vacuum.robot, house_area: 63 }` plus any option of that card |
 | `media_remotes` | — | A Remote tab in the popup of a TV, with the [TV Remote Card](https://github.com/xT4nk/HA-TV-Remote-Card) in it (install it first): `- { media_player: media_player.tv, remote: remote.tv }` plus any option of that card (`keys`, `send`, `shortcuts`…). Without it the popup shows the media controls only |
 | `sections` | Lights, Covers, Climate, Media, Vacuum, Other, Sensors | Sections of the room panel: `- { name: Luci, domains: [light] }`. Rename them, reorder them, merge domains; entities of a domain in no section are not shown |
 

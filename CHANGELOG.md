@@ -2,6 +2,17 @@
 
 What comes next: [ROADMAP.md](ROADMAP.md).
 
+## 0.4.3
+New
+- **Vacuum** tile and popup, for every brand: state and battery (the vacuum's attribute, or a battery sensor of
+  the same device), start, pause (or stop when the vacuum cannot pause), return to base, locate, suction power
+  (`fan_speed_list`). Only the buttons the vacuum supports are shown (`supported_features`).
+- `vacuum_cards` option: the popup of a Xiaomi Robot Vacuum X20+ shows the X20+ Vacuum Card (a separate card:
+  base actions, modes, consumables, faults in plain words) when that card is installed. The card is used, not
+  copied: its options go in the same entry.
+- Extensions: hook `vacuumCard(id)`; device words `vacuum_<state>`, `vacuum_battery`, `start`, `pause`,
+  `return_home`, `locate`, `suction` in `DEVICE_TEXT`.
+
 ## 0.4.2
 New
 - **Media player** tile and popup (TVs, speakers, receivers): what is playing (title and artist, else the

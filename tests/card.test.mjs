@@ -592,7 +592,7 @@ test('media popup: Remote tab with the TV Remote Card only when installed and co
   customElements.define('glass-tv-remote-card', FakeRemote);
   el.openDevicePopup('media_player.tv');
   const rc = pop.querySelector('glass-tv-remote-card');
-  assert.deepEqual(rc.cfg, { media_player: 'media_player.tv', remote: 'remote.tv', name: 'Living TV' });
+  assert.deepEqual(rc.cfg, { media_player: 'media_player.tv', embedded: true, remote: 'remote.tv', name: 'Living TV' });
   assert.deepEqual(pop.querySelectorAll('.mtabs button').map(b => b.textContent), ['Remote', 'Media']);
   assert.equal(pop.querySelector('.mremote').hidden, false);                     // the remote first
   assert.equal(pop.querySelector('.mmedia').hidden, true);
@@ -761,4 +761,87 @@ test('climate swing: "horizontal" is not taken for "on"', () => {
   el.openDevicePopup('climate.ac');
   el.shadowRoot.querySelector('#fpPop [data-a=swing]').onclick();
   assert.deepEqual(h.calls.pop(), ['climate', 'set_swing_mode', { entity_id: 'climate.ac', swing_mode: 'both' }]);
+});
+
+// ---------------------------------------------------------------- vacuums (0.4.3)
+const VFE = { PAUSE: 4, STOP: 8, RETURN_HOME: 16, FAN_SPEED: 32, BATTERY: 64, LOCATE: 512, STATE: 4096, START: 8192 };
+function vacHass(state = 'docked', attrs = {}) {
+  const h = panelHass();
+  const add = (id, s, a, ent = {}) => { h.states[id] = { entity_id: id, state: s, attributes: a };
+    h.entities[id] = { entity_id: id, ...ent }; };
+  add('vacuum.robot', state, { friendly_name: 'Robot', supported_features: VFE.START | VFE.STOP | VFE.RETURN_HOME | VFE.STATE,
+    ...attrs }, { area_id: 'living_room', device_id: 'vac1' });
+  add('sensor.robot_battery', '87', { device_class: 'battery', unit_of_measurement: '%' }, { device_id: 'vac1' });
+  add('vacuum.other', 'cleaning', { friendly_name: 'Other', battery_level: 40, fan_speed: 'max', fan_speed_list: ['quiet', 'max'],
+    supported_features: VFE.START | VFE.PAUSE | VFE.STOP | VFE.RETURN_HOME | VFE.FAN_SPEED | VFE.LOCATE | VFE.STATE });
+  return h;
+}
+
+test('vacuum tile: state with the battery of its device, start, stop while it cleans, pause when it can', async () => {
+  const el = mount();
+  let h = vacHass();
+  el.hass = h;
+  el.selectRoom('living');
+  await tick(); await tick();
+  const t = el.shadowRoot.querySelector('#pList .ct.vacuum');
+  assert.ok(t.parentNode.classList.contains('wide'));
+  assert.equal(t.querySelector('.cstt').textContent, 'fmt:docked · 87%');               // battery: a sensor of the device
+  assert.equal(t.querySelector('[data-a=home]').disabled, true);
+  t.querySelector('[data-a=main]').dispatchEvent(new Event('click'));
+  assert.deepEqual(h.calls.pop(), ['vacuum', 'start', { entity_id: 'vacuum.robot' }]);
+  assert.equal(t.querySelector('[data-a=main] ha-icon').getAttribute('icon'), 'mdi:stop'); // optimistic: cleaning, no pause
+  t.querySelector('[data-a=main]').dispatchEvent(new Event('click'));
+  assert.deepEqual(h.calls.pop(), ['vacuum', 'stop', { entity_id: 'vacuum.robot' }]);
+  const o = el.createDeviceTile('vacuum.other'); o.hass = h;
+  assert.equal(o.querySelector('.cstt').textContent, 'fmt:cleaning · 40%');             // battery: the attribute
+  o.querySelector('[data-a=main]').dispatchEvent(new Event('click'));
+  assert.deepEqual(h.calls.pop(), ['vacuum', 'pause', { entity_id: 'vacuum.other' }]);
+});
+
+test('vacuum popup: generic controls, suction from fan_speed_list, locate only when supported', () => {
+  const el = mount();
+  const h = vacHass();
+  el.hass = h;
+  el.openDevicePopup('vacuum.other');
+  const pop = el.shadowRoot.getElementById('fpPop');
+  assert.equal(pop.querySelector('.cbig .v').textContent, 'fmt:cleaning');
+  assert.equal(pop.querySelector('.vbat span').textContent, '40%');
+  assert.deepEqual(pop.querySelectorAll('.vfan button').map(b => b.textContent), ['quiet', 'max']);
+  assert.ok(pop.querySelectorAll('.vfan button')[1].classList.contains('act'));
+  pop.querySelectorAll('.vfan button')[0].onclick();
+  assert.deepEqual(h.calls.pop(), ['vacuum', 'set_fan_speed', { entity_id: 'vacuum.other', fan_speed: 'quiet' }]);
+  assert.ok(pop.querySelectorAll('.vfan button')[0].classList.contains('act'));         // optimistic
+  pop.querySelector('[data-a=locate]').onclick();
+  assert.deepEqual(h.calls.pop(), ['vacuum', 'locate', { entity_id: 'vacuum.other' }]);
+  el.openDevicePopup('vacuum.robot');
+  assert.equal(pop.querySelector('[data-a=locate]').hidden, true);
+  assert.equal(pop.querySelector('.vfan').hidden, true);
+  assert.equal(pop.querySelector('[data-a=main] b').textContent, 'Start');
+});
+
+test('vacuum popup: the X20+ Vacuum Card when installed and configured', () => {
+  const el = mount(Floorplan3DCard, { vacuum_cards: [{ vacuum: 'vacuum.robot', house_area: 63 }] });
+  el.hass = vacHass();
+  el.openDevicePopup('vacuum.robot');
+  const pop = el.shadowRoot.getElementById('fpPop');
+  assert.equal(pop.querySelector('x20-vacuum-card'), null);                             // not installed: generic
+  assert.ok(pop.querySelector('.cbtns'));
+  class FakeX20 extends HTMLElement { setConfig(c) { this.cfg = c; } set hass(h) { this.got = h; } }
+  customElements.define('x20-vacuum-card', FakeX20);
+  el.openDevicePopup('vacuum.robot');
+  const vc = pop.querySelector('x20-vacuum-card');
+  assert.deepEqual(vc.cfg, { header: false, embedded: true, house_area: 63, entity: 'vacuum.robot' });
+  assert.ok(pop.querySelector('.cpc').classList.contains('wide'));
+  const h2 = vacHass();
+  el.hass = h2;
+  assert.equal(vc.got, h2);
+  el.openDevicePopup('vacuum.other');                                                   // not in vacuum_cards
+  assert.equal(pop.querySelector('x20-vacuum-card'), null);
+});
+
+test('config: vacuum_cards is checked', () => {
+  const el = document.createElement('floorplan-3d-card');
+  const base = JSON.parse(JSON.stringify(DEMO_PLAN));
+  assert.throws(() => el.setConfig({ ...base, vacuum_cards: [{ entity: 'vacuum.x' }] }), /vacuum_cards/);
+  assert.throws(() => el.setConfig({ ...base, vacuum_cards: { vacuum: 'vacuum.x' } }), /vacuum_cards/);
 });

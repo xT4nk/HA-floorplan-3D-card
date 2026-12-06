@@ -94,6 +94,8 @@ const states = {
     entity_picture: ART }),
   'media_player.office_speaker': st('paused', { friendly_name: 'Office speaker', device_class: 'speaker',
     supported_features: 16437, media_title: 'Morning Jazz', media_artist: 'Demo Trio', volume_level: 0.4 }),
+  'vacuum.robot':        st('docked', { friendly_name: 'Robot vacuum', battery_level: 92, fan_speed: 'standard',
+    fan_speed_list: ['quiet', 'standard', 'strong', 'max'], supported_features: 12860 }),
   'switch.dishwasher':   st('on',  { friendly_name: 'Dishwasher' }),
   'fan.bathroom':        st('off', { friendly_name: 'Extractor fan' }),
 };
@@ -104,7 +106,7 @@ const where = {
   'light.kitchen': 'kitchen', 'binary_sensor.kitchen_window': 'kitchen', 'switch.dishwasher': 'kitchen',
   'light.bedroom': 'bedroom', 'cover.bedroom': 'bedroom', 'sensor.bedroom_temperature': 'bedroom',
   'light.office': 'office', 'cover.office': 'office', 'sensor.office_temperature': 'office',
-  'fan.bathroom': 'bathroom',
+  'fan.bathroom': 'bathroom', 'vacuum.robot': 'hallway',
 };
 const entities = Object.fromEntries(Object.keys(states).map(id => [id, { entity_id: id, area_id: where[id] || null }]));
 let hass = {
@@ -140,6 +142,7 @@ const buttons = {
   'Kitchen window': () => toggle('binary_sensor.kitchen_window'),
   'Bedroom shutter': () => { const c = hass.states['cover.bedroom'].attributes.current_position ? 0 : 100;
     push('cover.bedroom', c ? 'open' : 'closed', { current_position: c }); },
+  'Robot start/stop': () => push('vacuum.robot', hass.states['vacuum.robot'].state === 'cleaning' ? 'returning' : 'cleaning'),
   'TV play/pause': () => push('media_player.tv', hass.states['media_player.tv'].state === 'playing' ? 'paused' : 'playing'),
   'Temp +1': () => { const s = hass.states['sensor.living_temperature']; push(s.entity_id || 'sensor.living_temperature', String((+s.state + 1).toFixed(1))); },
   'Overview': () => card.selectRoom(null),
