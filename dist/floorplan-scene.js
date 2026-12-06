@@ -24,6 +24,16 @@ const THEMES = {
   light: { bg: 0x222a34, ground: 0x1b2129, wall: 0xefe9de, cap: 0xfaf6ee, hemi: 0.95, sun: 0.85,
            glass: 0xd9f1ff, glassEm: 0x9fd6f0, glassOp: 0.6, label: 'rgba(255,255,255,.97)', sub: 'rgba(255,255,255,.7)' },
 };
+/** Ground over a sky: a dark halo under the house that fades into the sky. */
+function groundHalo() {
+  const c = document.createElement('canvas'); c.width = c.height = 256;
+  const g = c.getContext('2d'), r = g.createRadialGradient(128, 128, 0, 128, 128, 128);
+  r.addColorStop(0, 'rgba(14,18,25,.92)'); r.addColorStop(0.32, 'rgba(14,18,25,.75)');
+  r.addColorStop(0.62, 'rgba(14,18,25,.25)'); r.addColorStop(1, 'rgba(14,18,25,0)');
+  g.fillStyle = r; g.fillRect(0, 0, 256, 256);
+  return new THREE.CanvasTexture(c);
+}
+
 const MAX_ROOM_LIGHTS = 12;   // point lights cost shader time on tablets: above this, glow is emissive only
 const GHOST_OPACITY = 0.12;
 const IDLE_RESUME_MS = 45000;
@@ -121,8 +131,8 @@ export class FloorplanScene {
   setTheme(name) {
     const T = THEMES[name] || THEMES.dark;
     this.opts.theme = name;
-    this.scene.background.setHex(T.bg);
-    this.groundMat.color.setHex(T.ground);
+    if (this.opts.transparent) this.groundMat.color.setHex(0xffffff);   // the halo texture keeps its colour
+    else { this.scene.background.setHex(T.bg); this.groundMat.color.setHex(T.ground); }
     this.wallMat.color.setHex(T.wall);
     this.capMat.color.setHex(T.cap);
     this.hemi.intensity = T.hemi;
@@ -219,14 +229,16 @@ export class FloorplanScene {
   _build() {
     const { options: O } = this.model;
     const T = THEMES[this.opts.theme] || THEMES.dark;
-    const renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: true });
+    const clear = !!this.opts.transparent;     // a sky behind the canvas: no background, a ground that fades out
+    const renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: true, alpha: clear });
+    if (clear) renderer.setClearColor(0x000000, 0);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer = renderer;
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(T.bg);
+    scene.background = clear ? null : new THREE.Color(T.bg);
     this.scene = scene;
     this.camera = new THREE.PerspectiveCamera(46, 1, 10, 20000);
 
@@ -250,7 +262,9 @@ export class FloorplanScene {
     scene.add(sun);
     this.sun = sun;
 
-    this.groundMat = this._keep(new THREE.MeshStandardMaterial({ color: T.ground, roughness: 1 }));
+    this.groundMat = this._keep(new THREE.MeshStandardMaterial(clear
+      ? { color: 0xffffff, roughness: 1, map: this._keep(groundHalo()), transparent: true, depthWrite: false }
+      : { color: T.ground, roughness: 1 }));
     const ground = new THREE.Mesh(this._keep(new THREE.CircleGeometry(size * 2.2, 48)), this.groundMat);
     ground.rotation.x = -Math.PI / 2; ground.position.y = -2; ground.receiveShadow = true;
     scene.add(ground);

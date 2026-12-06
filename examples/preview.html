@@ -82,6 +82,8 @@ const states = {
   'binary_sensor.kitchen_window': st('on', { friendly_name: 'Kitchen window', device_class: 'window' }),
   'sensor.living_temperature':  st('21.4', { friendly_name: 'Temperature', device_class: 'temperature', unit_of_measurement: '°C' }),
   'sensor.living_humidity':     st('48',   { friendly_name: 'Humidity', device_class: 'humidity', unit_of_measurement: '%' }),
+  'sun.sun':                 st('above_horizon', { elevation: 42, azimuth: 180, rising: false }),
+  'weather.home':            st('partlycloudy', { friendly_name: 'Home', temperature: 11, temperature_unit: '°C' }),
   'sensor.bedroom_temperature': st('19.8', { friendly_name: 'Temperature', device_class: 'temperature', unit_of_measurement: '°C' }),
   'sensor.office_temperature':  st('22.6', { friendly_name: 'Temperature', device_class: 'temperature', unit_of_measurement: '°C' }),
   'climate.living_room': st('cool', { friendly_name: 'Air conditioner', temperature: 24, current_temperature: 25.6,
@@ -124,7 +126,8 @@ let hass = {
 };
 const card = document.getElementById('card');
 card.setConfig({ type: 'custom:floorplan-3d-card', height: q.get('height') || '600px',
-  theme: q.get('theme') || 'auto', auto_rotate: q.get('rotate') === '1', ...DEMO_PLAN });
+  theme: q.get('theme') || 'auto', auto_rotate: q.get('rotate') === '1', ...DEMO_PLAN,
+  weather: 'weather.home', indoor: { temperature: 'sensor.living_temperature', humidity: 'sensor.living_humidity' } });
 card.hass = hass;
 card.addEventListener('hass-more-info', e => log(`more-info → ${e.detail.entityId}`));
 card.addEventListener('floorplan-room-changed', e => log(`room → ${e.detail.room}`));

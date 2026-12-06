@@ -245,6 +245,7 @@ export const DEVICE_CSS = `
     white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .msrc button.act{background:linear-gradient(180deg,rgba(255,205,145,.36),rgba(255,179,92,.24));color:#fff;
     border-color:rgba(255,179,92,.3)}
+  /* TV Remote Card inside the popup: no full-screen height (its min-height is 100vh - --header-height) */
   /* TV Remote Card inside the popup: embedded mode makes it flat and full width */
   .mremote glass-tv-remote-card{display:block;width:100%}
   .cpc.wide{width:400px}

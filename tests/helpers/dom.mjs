@@ -116,7 +116,8 @@ export class Element_ extends Node_ {
   focus() {} blur() {} click() { this.onclick && this.onclick({ target: this, stopPropagation() {}, preventDefault() {} }); }
   setPointerCapture() {} releasePointerCapture() {} scrollTo() {} scrollIntoView() {}
   animate() { return { finished: Promise.resolve(), cancel() {}, onfinish: null }; }
-  getContext() { return new Proxy({}, { get: (t, k) => k in t ? t[k] : (() => ({ width: 10 })), set: (t, k, v) => { t[k] = v; return true; } }); }
+  getContext() { return new Proxy({}, { get: (t, k) => k in t ? t[k] : (() => ({ width: 10, addColorStop() {} })), set: (t, k, v) => { t[k] = v; return true; } }); }
+  toDataURL() { return 'data:image/png;base64,'; }
   get value() { return this.attrs.value ?? ''; } set value(v) { this.attrs.value = v; }
   get content() { return this._content ||= new Fragment_(); }
 }

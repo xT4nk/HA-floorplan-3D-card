@@ -2,6 +2,19 @@
 
 What comes next: [ROADMAP.md](ROADMAP.md).
 
+## 0.4.4
+New
+- **Weather sky** (`weather: weather.…`): the 3D plan floats on a sky that follows `sun.sun` (day, golden
+  hour, twilight, night) and the weather (clear, few clouds, overcast, fog, rain, thunderstorm, snow, hail,
+  exceptional; the other states use the nearest one). The ground under the house fades into it.
+  `sky: static` keeps it still, `sky: off` keeps the plain background. Rain, snow and hail are drawn on a
+  canvas at about 24 frames per second only while they fall; everything else is CSS. Nothing moves while
+  the card is hidden or scrolled out of view; with the system's reduced motion the sky stays still.
+- **Weather on screen** in the overview: temperature, today's high and low, the `indoor` temperature and
+  humidity, and the next 24 hours in a row that scrolls (forecasts pushed by Home Assistant,
+  `weather/subscribe_forecast`; tried again every minute while the weather entity refuses). `weather_info: false`
+  hides it.
+
 ## 0.4.3
 New
 - **Vacuum** tile and popup, for every brand: state and battery (the vacuum's attribute, or a battery sensor of

@@ -10,6 +10,7 @@
  *   floorplan-geometry.js  config validation, walls derived from rooms (pure)
  *   floorplan-scene.js     Three.js scene, camera, picking, overlays
  *   floorplan-devices.js   device tiles and popups (DeviceTiles mixin, usable by other cards)
+ *   floorplan-sky.js       the weather sky behind the plan and the weather facts on screen
  *   floorplan-demo.js      the demo apartment used by the card picker
  *   three.module.js        Three.js r128 (MIT)
  *
@@ -20,13 +21,14 @@
  * modules after an update (HACS versions only this file's URL). Bump VERSION
  * and every ?v= together; tests/release.test.mjs checks it.
  */
-import { normalizeConfig, buildPlan } from './floorplan-geometry.js?v=0.4.3';
-import { FloorplanScene, THREE } from './floorplan-scene.js?v=0.4.3';
-import { DEMO_PLAN } from './floorplan-demo.js?v=0.4.3';
-import { DeviceTiles, DEVICE_CSS, DEVICE_TEXT } from './floorplan-devices.js?v=0.4.3';
+import { normalizeConfig, buildPlan } from './floorplan-geometry.js?v=0.4.4';
+import { FloorplanScene, THREE } from './floorplan-scene.js?v=0.4.4';
+import { DEMO_PLAN } from './floorplan-demo.js?v=0.4.4';
+import { DeviceTiles, DEVICE_CSS, DEVICE_TEXT } from './floorplan-devices.js?v=0.4.4';
+import { Sky, skyPhase, isNightAt, weatherIcon, WEATHER_CSS, HOME_SVG } from './floorplan-sky.js?v=0.4.4';
 
 export { THREE, FloorplanScene, normalizeConfig, buildPlan, DeviceTiles, DEVICE_CSS, DEVICE_TEXT };
-export const VERSION = '0.4.3';
+export const VERSION = '0.4.4';
 
 const DOMAIN_ORDER = ['light', 'climate', 'cover', 'fan', 'media_player', 'switch', 'vacuum', 'lock',
   'humidifier', 'water_heater', 'sensor', 'binary_sensor', 'camera', 'scene', 'script', 'button'];
@@ -56,7 +58,10 @@ const TEXT = {
   no_entities: 'No entities in this area.',
   no_area: 'Set "area" (or "entities") for this room to list its devices.',
   all_lights: 'All lights of the room',
+  now: 'Now',
 };
+const FORECAST_HOURS = 24;
+const WX_RETRY = 60e3;   // ms before subscribing to the forecast again after a refusal
 const WIDE_DOMAINS = new Set(['cover', 'climate', 'vacuum']);
 const ON_STATES = new Set(['on', 'open', 'opening', 'playing', 'cleaning', 'returning',
   'heat', 'cool', 'heat_cool', 'auto', 'fan_only', 'dry', 'unlocked']);
@@ -131,6 +136,7 @@ const HTML = `
   <ha-card>
     <div id="wrap">
       <canvas id="c" tabindex="0" aria-label="3D floor plan"></canvas>
+      <div id="wx"></div>
       <div id="overlay"></div>
       <div id="tools"><button class="btn" id="bHome" title="Overview" aria-label="Overview">⌂</button></div>
       <div id="panel" role="dialog" aria-labelledby="pName">
@@ -181,6 +187,13 @@ export class Floorplan3DCard extends DeviceTiles(HTMLElement) {
     if (config.vacuum_cards !== undefined && (!Array.isArray(config.vacuum_cards) || config.vacuum_cards.some(r =>
       !r || typeof r !== 'object' || typeof r.vacuum !== 'string' || !r.vacuum.startsWith('vacuum.'))))
       throw new Error('floorplan-3d-card: "vacuum_cards" must be a list of { vacuum, …X20+ Vacuum Card options }');
+    if (config.weather !== undefined && !(typeof config.weather === 'string' && config.weather.startsWith('weather.')))
+      throw new Error('floorplan-3d-card: "weather" must be a weather entity (weather.…)');
+    if (config.sky !== undefined && !['animated', 'static', 'off'].includes(config.sky))
+      throw new Error('floorplan-3d-card: "sky" must be animated, static or off');
+    if (config.indoor !== undefined && (!config.indoor || typeof config.indoor !== 'object'
+      || Object.entries(config.indoor).some(([k, v]) => !['temperature', 'humidity'].includes(k) || typeof v !== 'string')))
+      throw new Error('floorplan-3d-card: "indoor" must be { temperature: sensor.…, humidity: sensor.… }');
     this._config = config;
     this._model = model;
     this._plan = plan;
@@ -202,12 +215,19 @@ export class Floorplan3DCard extends DeviceTiles(HTMLElement) {
 
   connectedCallback() {
     if (this._config && !this._scene) this._mount();
-    else if (this._scene) { this._scene.setActive(!document.hidden); this._observe(); }
+    else if (this._scene) {
+      this._scene.setActive(!document.hidden);
+      if (this._sky) this._sky.setActive(!document.hidden);
+      this._observe();
+      if (this._hass) this._sync();          // subscribes to the forecast again
+    }
   }
 
   disconnectedCallback() {
     // keep the scene (Lovelace often detaches and re-attaches cards), stop drawing
     if (this._scene) this._scene.setActive(false);
+    if (this._sky) this._sky.setActive(false);
+    this._wxUnsubscribe();
     this._unobserve();
     this.closeDevicePopup();
   }
@@ -217,7 +237,7 @@ export class Floorplan3DCard extends DeviceTiles(HTMLElement) {
     const root = this.shadowRoot;
     if (!root.getElementById('wrap')) {
       const style = document.createElement('style');
-      style.textContent = CSS + DEVICE_CSS + (this.extraStyles() || '');
+      style.textContent = CSS + WEATHER_CSS + DEVICE_CSS + (this.extraStyles() || '');
       root.appendChild(style);
       const tpl = document.createElement('template');
       tpl.innerHTML = HTML;
@@ -235,12 +255,15 @@ export class Floorplan3DCard extends DeviceTiles(HTMLElement) {
         theme: this.getTheme(),
         autoRotate: !!this._config.auto_rotate,
         labels: this._config.labels !== false,
+        transparent: this._skyOn,
         onPick: hit => this._onPick(hit),
       });
     } catch (e) {
       this._showError(`3D view not available: ${e.message}`);
       return;
     }
+    this.$wrap.classList.toggle('has-sky', this._skyOn);   // not 'sky': that is the sky element's own class
+    if (this._skyOn && !this._sky) this._sky = new Sky(this.$wrap);
     this._observe();
     if (this._hass) this._sync();
     this.onSceneReady(this._scene);
@@ -251,6 +274,11 @@ export class Floorplan3DCard extends DeviceTiles(HTMLElement) {
 
   _teardownScene() {
     this._unobserve();
+    this._wxUnsubscribe();
+    if (this._sky) { this._sky.dispose(); this._sky = null; }
+    this._wxSig = null; this._wxIn = null;
+    const wx = this.shadowRoot.getElementById('wx');
+    if (wx) wx.innerHTML = '';
     if (this._scene) { this._scene.dispose(); this._scene = null; }
     this._applied = {};
     this._closePanel();
@@ -263,14 +291,23 @@ export class Floorplan3DCard extends DeviceTiles(HTMLElement) {
     if (this._ro || !this.$wrap) return;
     this._ro = new ResizeObserver(() => this._resize());
     this._ro.observe(this.$wrap);
-    this._onVis = () => this._scene && this._scene.setActive(!document.hidden && this.isConnected);
+    this._onVis = () => {
+      const on = !document.hidden && this.isConnected;
+      if (this._scene) this._scene.setActive(on);
+      if (this._sky) this._sky.setActive(on && this._inView !== false);   // the sky also stops off screen
+    };
     document.addEventListener('visibilitychange', this._onVis);
+    if (this._sky && typeof IntersectionObserver === 'function') {
+      this._io = new IntersectionObserver(es => { this._inView = es[es.length - 1].isIntersecting; this._onVis(); });
+      this._io.observe(this.$wrap);
+    }
     this._resize();
   }
 
   _unobserve() {
     if (this._ro) { this._ro.disconnect(); this._ro = null; }
     if (this._onVis) { document.removeEventListener('visibilitychange', this._onVis); this._onVis = null; }
+    if (this._io) { this._io.disconnect(); this._io = null; this._inView = undefined; }
   }
 
   _resize() {
@@ -326,7 +363,114 @@ export class Floorplan3DCard extends DeviceTiles(HTMLElement) {
       }
     }
     if (this._room) this._refreshPanelMeta();
+    this._updateWeather();
     this.onHassUpdate(hass);
+  }
+
+  // ------------------------------------------------------------ weather
+  /** The sky is on when a weather entity is set and `sky` is not off. */
+  get _skyOn() { return !!(this._config && this._config.weather && this._config.sky !== 'off'); }
+
+  _updateWeather() {
+    const cfg = this._config, hass = this._hass;
+    if (!cfg.weather || !hass) return;
+    const st = hass.states[cfg.weather];
+    const ok = !!st && !['unavailable', 'unknown'].includes(st.state);
+    const sun = hass.states['sun.sun'];
+    if (this._sky) this._sky.set({ ...skyPhase(sun), condition: ok ? st.state : null, animated: cfg.sky !== 'static' });
+    if (cfg.weather_info === false) return;
+    this._wxSubscribe();
+    this._renderWeather(ok ? st : null, sun);
+  }
+
+  /** Hourly and daily forecasts, pushed by Home Assistant (weather/subscribe_forecast). */
+  _wxSubscribe() {
+    const conn = this._hass && this._hass.connection, id = this._config.weather;
+    if (!conn || typeof conn.subscribeMessage !== 'function' || !this.isConnected) return;
+    const old = this._wxSubs;
+    if (old && old.id === id && !(old.retryAt && Date.now() >= old.retryAt)) return;
+    this._wxUnsubscribe();
+    const subs = this._wxSubs = { id, list: [] };
+    let fails = 0;
+    this._fc = {};
+    for (const type of ['hourly', 'daily']) {
+      const p = conn.subscribeMessage(msg => {
+        if (this._wxSubs !== subs) return;
+        this._fc[type] = (msg && msg.forecast) || [];
+        this._fcVer = (this._fcVer || 0) + 1;
+        this._wxSig = null;
+        this._updateWeather();
+      }, { type: 'weather/subscribe_forecast', entity_id: id, forecast_type: type });
+      // a weather entity without this type of forecast refuses the subscription: no problem. Both refused
+      // (the entity is not loaded yet, its service is down): try again in a minute, on the next hass update
+      subs.list.push(Promise.resolve(p).catch(() => {
+        if (++fails === 2 && this._wxSubs === subs) subs.retryAt = Date.now() + WX_RETRY;
+        return null;
+      }));
+    }
+  }
+
+  _wxUnsubscribe() {
+    const subs = this._wxSubs;
+    this._wxSubs = null;
+    if (subs) for (const p of subs.list) p.then(un => { if (typeof un === 'function') Promise.resolve(un()).catch(() => {}); });
+  }
+
+  _renderWeather(st, sun) {
+    const box = this.shadowRoot.getElementById('wx');
+    if (!box) return;
+    // called on every hass update: nothing to do while the states it reads are the same objects
+    const hass = this._hass, ind = this._config.indoor || {};
+    const inputs = [st, sun, ind.temperature && hass.states[ind.temperature], ind.humidity && hass.states[ind.humidity],
+      this._fcVer, hass.locale, hass.language, Math.floor(Date.now() / 60e3)];
+    if (this._wxIn && inputs.every((v, i) => v === this._wxIn[i])) return;
+    this._wxIn = inputs;
+    const a = st && st.attributes, temp = a && Number(a.temperature);
+    if (!st || a.temperature === undefined || a.temperature === null || !Number.isFinite(temp)) {
+      if (this._wxSig !== 'off') { this._wxSig = 'off'; box.innerHTML = ''; }
+      return;
+    }
+    const lang = (hass.locale && hass.locale.language) || hass.language || 'en';
+    if (!this._wxFmt || this._wxFmt.lang !== lang) this._wxFmt = { lang,
+      n0: new Intl.NumberFormat(lang, { maximumFractionDigits: 0 }), n1: new Intl.NumberFormat(lang, { maximumFractionDigits: 1 }),
+      hour: new Intl.DateTimeFormat(lang, { hour: 'numeric' }) };
+    const F = this._wxFmt, num = (v, d = 0) => (d ? F.n1 : F.n0).format(v);
+    const deg = v => `${num(Math.round(v))}°`;
+    const now = Date.now(), fc = this._fc || {};
+    const hourly = (fc.hourly || []).filter(f => Date.parse(f.datetime) > now - 3600e3 && Number.isFinite(f.temperature))
+      .slice(0, FORECAST_HOURS + 1);
+    // high and low: today's daily forecast, or else the next 24 hours
+    let hi = null, lo = null;
+    const d0 = (fc.daily || [])[0];
+    if (d0 && Number.isFinite(d0.temperature)) { hi = d0.temperature; lo = Number.isFinite(d0.templow) ? d0.templow : null; }
+    else if (hourly.length) { const ts = hourly.slice(0, FORECAST_HOURS).map(f => f.temperature); hi = Math.max(...ts); lo = Math.min(...ts); }
+    // inside: the sensors of the `indoor` option
+    const ins = [];
+    const tIn = ind.temperature && hass.states[ind.temperature], hIn = ind.humidity && hass.states[ind.humidity];
+    if (tIn && Number.isFinite(Number(tIn.state)) && tIn.state !== '') ins.push(`${num(Number(tIn.state), 1)}°`);
+    if (hIn && Number.isFinite(Number(hIn.state)) && hIn.state !== '') ins.push(`${num(Number(hIn.state))}%`);
+    const hourFmt = F.hour;
+    const hours = [{ top: this.getText('now'), icon: weatherIcon(st.state, isNightAt(sun, now)), t: temp }];
+    for (const f of hourly) {
+      const t = Date.parse(f.datetime);
+      if (t <= now) continue;
+      if (hours.length > FORECAST_HOURS) break;
+      hours.push({ top: hourFmt.format(new Date(t)), icon: weatherIcon(f.condition, isNightAt(sun, t)), t: f.temperature });
+    }
+    const sig = JSON.stringify([temp, st.state, hi, lo, ins, hours]);
+    if (sig === this._wxSig) return;
+    this._wxSig = sig;
+    const old = box.querySelector('.hrs'), scroll = old ? old.scrollLeft : 0;
+    const esc = v => String(v).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    const sub = [];
+    if (hi !== null) sub.push(`<span>↑${deg(hi)}${lo !== null ? ` ↓${deg(lo)}` : ''}</span>`);
+    if (ins.length) sub.push(`<span class="in"><span class="home">${HOME_SVG}</span>${ins.join(' · ')}</span>`);
+    box.innerHTML = `<div class="t">${deg(temp)}</div>`
+      + (sub.length ? `<div class="sub">${sub.join('')}</div>` : '')
+      + (hours.length > 1 ? `<div class="hrs">${hours.map(h =>
+        `<div>${esc(h.top)}<ha-icon icon="${h.icon}"></ha-icon>${deg(h.t)}</div>`).join('')}</div>` : '');
+    const row = box.querySelector('.hrs');
+    if (row && scroll) row.scrollLeft = scroll;      // a new forecast does not jump back to the start
   }
 
   /** Entities of the room's HA area (or its explicit `entities:` list), panel order.

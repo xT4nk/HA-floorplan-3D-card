@@ -88,6 +88,10 @@ How walls are made: every room edge becomes a wall; where two rooms touch, the s
 | `vacuum_cards` | — | The popup of a vacuum shows the X20+ Vacuum Card (install it first) instead of the generic controls: `- { vacuum: vacuum.robot, house_area: 63 }` plus any option of that card |
 | `media_remotes` | — | A Remote tab in the popup of a TV, with the [TV Remote Card](https://github.com/xT4nk/HA-TV-Remote-Card) in it (install it first): `- { media_player: media_player.tv, remote: remote.tv }` plus any option of that card (`keys`, `send`, `shortcuts`…). Without it the popup shows the media controls only |
 | `sections` | Lights, Covers, Climate, Media, Vacuum, Other, Sensors | Sections of the room panel: `- { name: Luci, domains: [light] }`. Rename them, reorder them, merge domains; entities of a domain in no section are not shown |
+| `weather` | — | A weather entity (`weather.home`): the sky behind the plan follows it and the sun, and the temperature with the next 24 hours shows in the corner of the overview |
+| `sky` | `animated` | With `weather`: `animated`, `static` (the right sky, nothing moves) or `off` (the card's plain background) |
+| `weather_info` | `true` | `false` keeps the sky and hides the temperature and the hours |
+| `indoor` | — | `{ temperature: sensor.…, humidity: sensor.… }`: the values inside the home, next to the outside ones |
 
 ### Room options
 | Option | Description |
@@ -117,6 +121,20 @@ How walls are made: every room edge becomes a wall; where two rooms touch, the s
 | `contact` | Binary sensor: glass turns amber when open |
 | `shutter: false` | Hide the roller shutter of a window that has a cover |
 | `name` | Label used by extensions |
+
+### Weather sky
+
+```yaml
+weather: weather.home
+indoor: { temperature: sensor.living_room_temperature, humidity: sensor.living_room_humidity }
+```
+
+The sky has the colours of the moment from `sun.sun` (day, golden hour, twilight, night; the sun glow on the
+left in the morning, on the right in the afternoon) and the weather on top: clouds, fog, rain, snow, hail,
+lightning. Only the falling drops and flakes use a small canvas; the rest is CSS, and nothing moves while the
+card is hidden or with `sky: static`. In the overview the corner shows the temperature, today's high and low,
+the `indoor` values and the next 24 hours (swipe the row); it steps aside when a room is open. If the weather
+entity is unavailable the sky of the sun stays, without the numbers.
 
 ## Preview without Home Assistant
 ```bash
