@@ -28,6 +28,8 @@ Describe the rooms and where the doors and windows are; the walls are built for 
 ![Light popup](docs/screenshot-light.png)
 ![Shutter popup](docs/screenshot-cover.png)
 ![Climate popup](docs/screenshot-climate.png)
+![Media popup — the Glass TV Remote Card in the TV's popup](docs/screenshot-media.png)
+![Vacuum popup — the X20+ Vacuum Card in the robot's popup](docs/screenshot-vacuum.png)
 
 ## Installation
 **HACS** (custom repository): HACS → ⋮ → *Custom repositories* → this repository's URL, type *Dashboard* →
