@@ -24,7 +24,7 @@ export const DEVICE_TEXT = {
   // climate: hvac_<mode> = the mode's name (null = Home Assistant's)
   hvac_off: null, hvac_auto: null, hvac_cool: null, hvac_heat: null, hvac_heat_cool: null, hvac_dry: null, hvac_fan_only: null,
   target_tile: 'target:', target: 'TARGET', target_temp: 'Target temperature', now_temp: 'now {t}°',
-  fan: 'Fan', swing: 'Swing', filter: 'Filter',
+  fan: 'Fan', swing: 'Swing', filter: 'Filter', tilt: 'Tilt', heat_to: 'Heat to', cool_to: 'Cool to',
   // switch
   switch_on: null, switch_off: null, tap_to_turn_off: 'Tap to turn off', tap_to_turn_on: 'Tap to turn on',
   // media players: media_<state> = the state's name (null = Home Assistant's)
@@ -143,6 +143,8 @@ export const DEVICE_CSS = `
   .vwarn div{background:rgba(255,107,107,.14);border:1px solid rgba(255,107,107,.3);color:#ffb4b4;
     border-radius:10px;padding:8px 12px;font-size:12.5px}
   @media (max-width:640px){ .cpc{width:330px} .cvs,.cshut{height:220px} }
+  .ctilt b{color:var(--fp-txt);font-weight:650}
+  .ctiltb{width:100%}
   .cpwarn{margin:10px 18px 0;width:auto}
   .cbig small{text-transform:uppercase}
 
@@ -185,6 +187,17 @@ export const DEVICE_CSS = `
     background:rgba(255,255,255,.08);color:#fff;cursor:pointer;display:flex;align-items:center;justify-content:center}
   .cstep button ha-icon{--mdc-icon-size:22px}
   .cstep span{color:var(--fp-dim);font-size:12px;letter-spacing:.06em}
+  .crange{display:flex;flex-direction:column;gap:10px;width:100%}
+  .rgrow{display:flex;align-items:center;gap:14px;justify-content:space-between}
+  .rgrow button{width:48px;height:48px;border-radius:50%;border:1px solid rgba(255,255,255,.1);
+    background:rgba(255,255,255,.06);color:#fff;cursor:pointer;display:flex;align-items:center;justify-content:center;flex:none}
+  .rgrow button ha-icon{--mdc-icon-size:22px}
+  .rgrow .rgv{flex:1;text-align:center}
+  .rgrow .rgv .rl{display:block;font-size:11px;color:var(--fp-dim);letter-spacing:.06em;text-transform:uppercase}
+  .rgrow .rgv b{font-size:30px;font-weight:700;letter-spacing:-.02em}
+  .cnow2,.cro .now{font-size:11.5px;color:var(--fp-dim);text-align:center;margin-top:4px}
+  .cro{text-align:center;padding:16px 0}
+  .cro b{font-size:22px;font-weight:650;display:block}
   .cdial.tk{background:none}
   .cdial.tk::before{inset:26px}
   .cdial.tk{touch-action:none;cursor:grab}
@@ -279,6 +292,16 @@ const REMOTE_CARD = 'glass-tv-remote-card';   // TV Remote Card (xT4nk/HA-TV-Rem
 // vacuums: the bits of supported_features the card uses (VacuumEntityFeature)
 const VF = { PAUSE: 4, STOP: 8, RETURN_HOME: 16, FAN_SPEED: 32, LOCATE: 512, START: 8192 };
 const VACUUM_CARD = 'x20-vacuum-card';        // X20+ Vacuum Card, when installed
+// covers: the bits of supported_features the card uses (CoverEntityFeature)
+const CF = { OPEN: 1, CLOSE: 2, SET_POSITION: 4, STOP: 8, OPEN_TILT: 16, CLOSE_TILT: 32, STOP_TILT: 64, SET_TILT: 128 };
+// cover icons by device_class: [closed, open]
+const COVER_ICON = { garage: ['mdi:garage', 'mdi:garage-open'], gate: ['mdi:gate', 'mdi:gate-open'],
+  door: ['mdi:door-closed', 'mdi:door-open'], window: ['mdi:window-closed-variant', 'mdi:window-open-variant'],
+  blind: ['mdi:blinds-horizontal-closed', 'mdi:blinds-horizontal'], shade: ['mdi:roller-shade-closed', 'mdi:roller-shade'],
+  curtain: ['mdi:curtains-closed', 'mdi:curtains'], shutter: ['mdi:window-shutter', 'mdi:window-shutter-open'],
+  awning: ['mdi:awning-outline', 'mdi:awning-outline'], damper: ['mdi:valve-closed', 'mdi:valve-open'] };
+// climate: the bits of supported_features the card uses (ClimateEntityFeature)
+const CLF = { TARGET_TEMP: 1, TARGET_RANGE: 2, TARGET_HUM: 4, FAN: 8, PRESET: 16, SWING: 32, AUX: 64, TURN_OFF: 128, TURN_ON: 256 };
 
 export const DeviceTiles = Base => class extends Base {
   // ------------------------------------------------------------ HOOKS
@@ -593,7 +616,25 @@ export const DeviceTiles = Base => class extends Base {
     return { cell, update };
   }
 
+  /** supported_features of a cover; older covers that set none are treated as the full set (no regression). */
+  _dtCoverFeat(st) {
+    const sf = st && st.attributes.supported_features;
+    return (sf == null) ? (CF.OPEN | CF.CLOSE | CF.SET_POSITION | CF.STOP) : sf;
+  }
+  _dtCoverIcon(st, open) {
+    if (st.attributes.icon) return st.attributes.icon;
+    const pair = COVER_ICON[st.attributes.device_class];
+    return pair ? pair[open ? 1 : 0] : (open ? 'mdi:window-shutter-open' : 'mdi:window-shutter');
+  }
+
   _dtCoverTile(id) {
+    const feat = this._dtCoverFeat(this._dtSt(id) || { attributes: {} });
+    const hasPos = !!(feat & CF.SET_POSITION);
+    const btns = [];
+    if (feat & CF.OPEN) btns.push('<button data-a="up"><ha-icon icon="mdi:chevron-up"></ha-icon></button>');
+    if (feat & CF.STOP) btns.push('<button data-a="stop"><ha-icon icon="mdi:stop"></ha-icon></button>');
+    if (feat & CF.CLOSE) btns.push('<button data-a="down"><ha-icon icon="mdi:chevron-down"></ha-icon></button>');
+    if (hasPos) btns.push('<button data-a="half">50%</button>');
     const cell = document.createElement('div');
     cell.className = 'wide';
     const el = document.createElement('div');
@@ -603,12 +644,7 @@ export const DeviceTiles = Base => class extends Base {
         <div class="cmeta"><div class="cnm"></div><div class="cstt"></div></div>
         <ha-icon class="alert" icon="mdi:alert" hidden></ha-icon>
       </div>
-      <div class="cb">
-        <button data-a="up"><ha-icon icon="mdi:chevron-up"></ha-icon></button>
-        <button data-a="stop"><ha-icon icon="mdi:stop"></ha-icon></button>
-        <button data-a="down"><ha-icon icon="mdi:chevron-down"></ha-icon></button>
-        <button data-a="half">50%</button>
-      </div>`;
+      ${btns.length ? `<div class="cb">${btns.join('')}</div>` : ''}`;
     cell.appendChild(el);
     el.addEventListener('click', () => this.openDevicePopup(id));
     el.querySelectorAll('.cb button').forEach(b => b.addEventListener('click', e => {
@@ -623,16 +659,16 @@ export const DeviceTiles = Base => class extends Base {
       const opened = st.state === 'open' || st.state === 'opening' || (typeof pos === 'number' && pos > 0);
       el.classList.toggle('on', opened);
       nm.textContent = st.attributes.friendly_name || id;
-      ic.setAttribute('icon', st.attributes.icon || 'mdi:window-shutter');
+      ic.setAttribute('icon', this._dtCoverIcon(st, opened));
       let label;
       const off = this._dtOffline(st);
       if (off != null) label = off;
       else if (st.state === 'opening') label = this._dtLabel('cover_opening', st);
       else if (st.state === 'closing') label = this._dtLabel('cover_closing', st);
       else {
-        const open = typeof pos === 'number' ? pos > 1 : opened;
+        const open = hasPos && typeof pos === 'number' ? pos > 1 : opened;
         const word = this._dtLabel(open ? 'cover_open' : 'cover_closed', { ...st, state: open ? 'open' : 'closed' });
-        label = typeof pos === 'number' && pos > 1 && pos < 99 ? this._dtT('cover_open_pct', { state: word, pct: pos }) : word;
+        label = hasPos && typeof pos === 'number' && pos > 1 && pos < 99 ? this._dtT('cover_open_pct', { state: word, pct: pos }) : word;
       }
       stt.textContent = label;
       const ws = this._dtWarnFor([id]);
@@ -646,13 +682,24 @@ export const DeviceTiles = Base => class extends Base {
     if (a === 'up' || a === 'open') this._dtCmd('cover', 'open_cover', { entity_id: id }, { state: 'opening', attributes: { current_position: 100 } }, 45000);
     else if (a === 'down' || a === 'close') this._dtCmd('cover', 'close_cover', { entity_id: id }, { state: 'closing', attributes: { current_position: 0 } }, 45000);
     else if (a === 'stop') { this._dtSvc('cover', 'stop_cover', { entity_id: id }); this._dtOptClear(id); }
-    else this._dtCoverTo(id, 50);
+    else if (a === 'half') this._dtCoverTo(id, 50);
+    else if (a === 'topen') this._dtSvc('cover', 'open_cover_tilt', { entity_id: id });
+    else if (a === 'tclose') this._dtSvc('cover', 'close_cover_tilt', { entity_id: id });
+    else if (a === 'tstop') this._dtSvc('cover', 'stop_cover_tilt', { entity_id: id });
+    else if (a === 'tdn') this._dtCoverTiltStep(id, -10);
+    else if (a === 'tup') this._dtCoverTiltStep(id, +10);
   }
   _dtCoverTo(id, pos) {
     const cur = this._dtSt(id).attributes.current_position ?? 0;
     this._dtCmd('cover', 'set_cover_position', { entity_id: id, position: pos },
       { state: pos > cur ? 'opening' : 'closing', attributes: { current_position: pos } }, 45000);
   }
+  _dtCoverTilt(id, pos) {
+    pos = Math.max(0, Math.min(100, Math.round(pos)));
+    this._dtCmd('cover', 'set_cover_tilt_position', { entity_id: id, tilt_position: pos },
+      { attributes: { current_tilt_position: pos } }, 20000);
+  }
+  _dtCoverTiltStep(id, d) { this._dtCoverTilt(id, (this._dtSt(id).attributes.current_tilt_position ?? 0) + d); }
 
   // ------------------------------------------------------------ popups
   _dtShowPopup(id, build, warnFn) {
@@ -814,42 +861,87 @@ export const DeviceTiles = Base => class extends Base {
 
   _dtCoverPopup(id, card) {
     this._dtPopHeader(card, id);
+    const feat = this._dtCoverFeat(this._dtSt(id) || { attributes: {} });
+    const hasPos = !!(feat & CF.SET_POSITION);
+    const hasTilt = !!(feat & (CF.SET_TILT | CF.OPEN_TILT | CF.CLOSE_TILT));
+    const mainBtns = [];
+    if (feat & CF.OPEN) mainBtns.push('<button data-a="up"><ha-icon icon="mdi:chevron-up"></ha-icon></button>');
+    if (feat & CF.STOP) mainBtns.push('<button data-a="stop"><ha-icon icon="mdi:stop"></ha-icon></button>');
+    if (feat & CF.CLOSE) mainBtns.push('<button data-a="down"><ha-icon icon="mdi:chevron-down"></ha-icon></button>');
+    const segBtns = [];
+    if (feat & CF.OPEN) segBtns.push('<button data-a="open"></button>');
+    if (hasPos) segBtns.push('<button data-a="half">50%</button>');
+    if (feat & CF.CLOSE) segBtns.push('<button data-a="close"></button>');
+    const tiltHtml = !hasTilt ? '' : (feat & CF.SET_TILT
+      ? `<div class="cstep ctilt">
+          <button data-a="tdn"><ha-icon icon="mdi:minus"></ha-icon></button>
+          <span class="tl"><span class="tlab"></span> <b></b></span>
+          <button data-a="tup"><ha-icon icon="mdi:plus"></ha-icon></button>
+        </div>`
+      : `<div class="cbtns ctiltb">
+          <button data-a="topen"><ha-icon icon="mdi:arrow-top-right"></ha-icon></button>
+          ${feat & CF.STOP_TILT ? '<button data-a="tstop"><ha-icon icon="mdi:stop"></ha-icon></button>' : ''}
+          <button data-a="tclose"><ha-icon icon="mdi:arrow-bottom-left"></ha-icon></button>
+        </div>`);
     const b = document.createElement('div');
     b.className = 'cpb';
     b.innerHTML = `
       <div class="cbig"><span class="v"></span><small></small></div>
-      <div class="cshut"><div class="sky"></div><div class="cass"></div><div class="slats"></div></div>
-      <div class="cbtns">
-        <button data-a="up"><ha-icon icon="mdi:chevron-up"></ha-icon></button>
-        <button data-a="stop"><ha-icon icon="mdi:stop"></ha-icon></button>
-        <button data-a="down"><ha-icon icon="mdi:chevron-down"></ha-icon></button>
-      </div>
-      <div class="cseg amber">
-        <button data-a="open"></button><button data-a="half">50%</button><button data-a="close"></button>
-      </div>`;
-    b.querySelector('.cseg [data-a=open]').textContent = this._dtT('open');
-    b.querySelector('.cseg [data-a=close]').textContent = this._dtT('close');
+      ${hasPos ? '<div class="cshut"><div class="sky"></div><div class="cass"></div><div class="slats"></div></div>' : ''}
+      ${mainBtns.length ? `<div class="cbtns">${mainBtns.join('')}</div>` : ''}
+      ${segBtns.length ? `<div class="cseg amber">${segBtns.join('')}</div>` : ''}
+      ${tiltHtml}`;
+    if (b.querySelector('.cseg [data-a=open]')) b.querySelector('.cseg [data-a=open]').textContent = this._dtT('open');
+    if (b.querySelector('.cseg [data-a=close]')) b.querySelector('.cseg [data-a=close]').textContent = this._dtT('close');
+    if (b.querySelector('.ctilt .tlab')) b.querySelector('.ctilt .tlab').textContent = this._dtT('tilt');
     card.appendChild(b);
     const vv = b.querySelector('.cbig .v'), sm = b.querySelector('.cbig small'),
-      shut = b.querySelector('.cshut'), slats = b.querySelector('.slats');
-    this._dtTrack(shut, 'y',
+      shut = b.querySelector('.cshut'), slats = shut && shut.querySelector('.slats'),
+      tiltB = b.querySelector('.ctilt b');
+    if (shut) this._dtTrack(shut, 'y',
       f => { const pos = Math.round(f * 100); slats.style.height = (100 - pos) + '%'; vv.textContent = pos + '%'; },
       f => this._dtCoverTo(id, Math.round(f * 100)),
       false);                                   // one position on release: a motor restarted on every move wears out
-    b.querySelectorAll('.cbtns button, .cseg button').forEach(btn => { btn.onclick = () => this._dtCoverAction(id, btn.dataset.a); });
+    b.querySelectorAll('.cbtns button, .cseg button, .ctilt button').forEach(btn => { btn.onclick = () => this._dtCoverAction(id, btn.dataset.a); });
     return () => {
       const st = this._dtSt(id);
       if (!st) return;
-      const pos = st.attributes.current_position;
+      const a = st.attributes, pos = a.current_position;
       const p = typeof pos === 'number' ? pos : (st.state === 'open' ? 100 : 0);
-      vv.textContent = p + '%';
+      if (hasPos) {
+        vv.textContent = p + '%';
+        if (shut && !shut._drag) slats.style.height = (100 - p) + '%';
+      } else {
+        const open = st.state === 'open' || st.state === 'opening';
+        vv.textContent = this._dtLabel(open ? 'cover_open' : 'cover_closed', { ...st, state: open ? 'open' : 'closed' });
+      }
       sm.textContent = st.state === 'opening' ? this._dtLabel('cover_opening', st)
         : st.state === 'closing' ? this._dtLabel('cover_closing', st)
-          : this._dtLabel(p <= 1 ? 'cover_closed' : 'cover_open', { ...st, state: p <= 1 ? 'closed' : 'open' });
-      if (!shut._drag) slats.style.height = (100 - p) + '%';
+          : hasPos ? this._dtLabel(p <= 1 ? 'cover_closed' : 'cover_open', { ...st, state: p <= 1 ? 'closed' : 'open' })
+            : '';
+      if (tiltB) { const t = a.current_tilt_position; tiltB.textContent = (typeof t === 'number' ? Math.round(t) : 0) + '%'; }
     };
   }
   // ------------------------------------------------------------ climate
+  /** supported_features of a climate; climates that set none get a sensible default (no regression). */
+  _dtClimFeat(st) {
+    let sf = st.attributes.supported_features;
+    if (sf == null) {
+      sf = CLF.TARGET_TEMP;
+      if ((st.attributes.fan_modes || []).length) sf |= CLF.FAN;
+      if ((st.attributes.swing_modes || []).length) sf |= CLF.SWING;
+      if ((st.attributes.hvac_modes || []).length > 1) sf |= CLF.TURN_ON | CLF.TURN_OFF;
+    }
+    return sf;
+  }
+  _dtClimStepSize(st) { const s = st.attributes.target_temp_step; return (typeof s === 'number' && s > 0) ? s : 1; }
+  /** A temperature as text: one decimal only when the step is below 1 degree. */
+  _dtTempStr(st, v) { return this._dtClimStepSize(st) < 1 ? (Math.round(v * 10) / 10).toFixed(1) : String(Math.round(v)); }
+  /** An attribute value as Home Assistant shows it (translated); falls back to the raw value. */
+  _dtAttr(st, attr, val) {
+    try { if (this._hass.formatEntityAttributeValue) return this._hass.formatEntityAttributeValue(st, attr, val); } catch (e) { /* fallback */ }
+    return val;
+  }
   _dtHvac(st, mode) {
     const m = HVAC[mode] || HVAC.off;
     let label;
@@ -874,23 +966,33 @@ export const DeviceTiles = Base => class extends Base {
   _dtRealMode(st) { return st.state !== 'off' && (st.attributes.hvac_modes || []).includes(st.state); }
   /** Whole degrees, inside the climate's range; optimistic. */
   _dtClimTo(id, t) {
-    const a = this._dtSt(id).attributes, min = a.min_temp ?? 16, max = a.max_temp ?? 30;
-    t = Math.max(min, Math.min(max, Math.round(t)));
+    const st = this._dtSt(id), a = st.attributes, min = a.min_temp ?? 16, max = a.max_temp ?? 30, step = this._dtClimStepSize(st);
+    t = Math.max(min, Math.min(max, min + Math.round((t - min) / step) * step));
+    t = Math.round(t * 100) / 100;                       // tidy the float (e.g. 0.1 + 0.2)
     this._dtCmd('climate', 'set_temperature', { entity_id: id, temperature: t }, { attributes: { temperature: t } });
   }
   _dtClimStep(id, d) {
-    const a = this._dtSt(id).attributes;
-    this._dtClimTo(id, Math.round(a.temperature ?? a.current_temperature ?? 22) + d);
+    const st = this._dtSt(id), a = st.attributes;
+    this._dtClimTo(id, (a.temperature ?? a.current_temperature ?? 22) + d * this._dtClimStepSize(st));
+  }
+  /** Both targets of a range climate (heat/cool), kept in order and rounded to the step. */
+  _dtClimRange(id, lo, hi) {
+    const st = this._dtSt(id), a = st.attributes, min = a.min_temp ?? 16, max = a.max_temp ?? 30, step = this._dtClimStepSize(st);
+    const snap = v => Math.round((Math.max(min, Math.min(max, min + Math.round((v - min) / step) * step)) * 100)) / 100;
+    lo = snap(lo); hi = snap(hi);
+    if (lo > hi) { const t = lo; lo = hi; hi = t; }
+    this._dtCmd('climate', 'set_temperature', { entity_id: id, target_temp_low: lo, target_temp_high: hi },
+      { attributes: { target_temp_low: lo, target_temp_high: hi } });
   }
   _dtClimPower(id) {
     const st = this._dtSt(id);
     if (st.state !== 'off') { this._dtCmd('climate', 'set_hvac_mode', { entity_id: id, hvac_mode: 'off' }, { state: 'off' }); return; }
-    const last = this._dtLastMode(id);
-    if (last && last !== 'off' && (st.attributes.hvac_modes || []).includes(last)) this._dtCmd('climate', 'set_hvac_mode', { entity_id: id, hvac_mode: last }, { state: last });
-    else {
-      const mode = (st.attributes.hvac_modes || []).find(m => m !== 'off') || 'auto';
-      this._dtCmd('climate', 'turn_on', { entity_id: id }, { state: mode });
-    }
+    const modes = st.attributes.hvac_modes || [], last = this._dtLastMode(id);
+    if (last && last !== 'off' && modes.includes(last)) { this._dtCmd('climate', 'set_hvac_mode', { entity_id: id, hvac_mode: last }, { state: last }); return; }
+    const mode = modes.find(m => m !== 'off');
+    if (this._dtClimFeat(st) & CLF.TURN_ON) this._dtCmd('climate', 'turn_on', { entity_id: id }, { state: mode || 'auto' });
+    else if (mode) this._dtCmd('climate', 'set_hvac_mode', { entity_id: id, hvac_mode: mode }, { state: mode });
+    else this._dtCmd('climate', 'turn_on', { entity_id: id }, { state: 'auto' });
   }
   /** Filter hours sensor on the climate's device (an id with "filter", unit h), cached. */
   _dtFilterFor(id) {
@@ -958,7 +1060,7 @@ export const DeviceTiles = Base => class extends Base {
       const cur = a.current_temperature, hum = a.current_humidity;
       pill.hidden = typeof cur !== 'number';
       if (typeof cur === 'number') pv.textContent = `${cur}°` + (typeof hum === 'number' ? ` · 💧 ${hum}%` : '');
-      tgt.textContent = typeof a.temperature === 'number' ? `${a.temperature}°` : '—';
+      tgt.textContent = typeof a.temperature === 'number' ? this._dtTempStr(st, a.temperature) + '°' : '—';
       const ws = this._dtWarnFor([id]);
       alert.hidden = !ws.length; alert.title = ws.join(' · ');
     };
@@ -967,10 +1069,14 @@ export const DeviceTiles = Base => class extends Base {
 
   _dtClimatePopup(id, card) {
     this._dtPopHeader(card, id);
-    const a0 = this._dtSt(id).attributes;
-    const fanModes = a0.fan_modes || [], swingModes = a0.swing_modes || [];
+    const st0 = this._dtSt(id), a0 = st0.attributes;
+    const feat = this._dtClimFeat(st0);
+    const isRange = !!(feat & CLF.TARGET_RANGE) && !(feat & CLF.TARGET_TEMP);
+    const settable = !!(feat & (CLF.TARGET_TEMP | CLF.TARGET_RANGE));
+    const fanModes = (feat & CLF.FAN) ? (a0.fan_modes || []) : [];
+    const swingModes = (feat & CLF.SWING) ? (a0.swing_modes || []) : [];
     const filtId = this._dtFilterFor(id);
-    // the dial: a ring of ticks over 240°, the knob dragged along it
+    // the dial: a ring of ticks over 240 degrees, the knob dragged along it
     const START = -120, SWEEP = 240, N = 61, CX = 111, CY = 111, R1 = 93, R2 = 105, KR = 7;
     let tk = '';
     for (let i = 0; i < N; i++) {
@@ -981,9 +1087,7 @@ export const DeviceTiles = Base => class extends Base {
     }
     const segBtns = HVAC_ORDER.filter(m => (a0.hvac_modes || []).includes(m))
       .map(m => `<button data-m="${m}"><ha-icon icon="${(HVAC[m] || HVAC.off).icon}"></ha-icon></button>`).join('');
-    const b = document.createElement('div');
-    b.className = 'cpb';
-    b.innerHTML = `
+    const dialUi = `
       <div class="cdial tk" tabindex="0" role="slider">
         <svg class="tks" viewBox="0 0 222 222">${tk}</svg>
         <div class="kw"><span class="kn" style="top:${CY - (R1 + R2) / 2 - KR}px"></span></div>
@@ -993,7 +1097,20 @@ export const DeviceTiles = Base => class extends Base {
         <button data-a="dn"><ha-icon icon="mdi:minus"></ha-icon></button>
         <span class="tl"></span>
         <button data-a="up"><ha-icon icon="mdi:plus"></ha-icon></button>
-      </div>
+      </div>`;
+    const rangeRow = (k, labKey) => `<div class="rgrow" data-k="${k}">
+        <button data-a="${k}dn"><ha-icon icon="mdi:minus"></ha-icon></button>
+        <div class="rgv"><span class="rl">${this._dtT(labKey)}</span><b></b></div>
+        <button data-a="${k}up"><ha-icon icon="mdi:plus"></ha-icon></button>
+      </div>`;
+    const rangeUi = `<div class="crange">${rangeRow('lo', 'heat_to')}${rangeRow('hi', 'cool_to')}</div>
+      <div class="cnow2"></div>`;
+    const roUi = '<div class="cro"><b></b><div class="now"></div></div>';
+    const tempUi = settable ? (isRange ? rangeUi : dialUi) : roUi;
+    const b = document.createElement('div');
+    b.className = 'cpb';
+    b.innerHTML = `
+      ${tempUi}
       <div class="cseg azure">${segBtns}</div>
       <div class="crow">
         ${fanModes.length ? `<div class="fanctl">
@@ -1008,69 +1125,81 @@ export const DeviceTiles = Base => class extends Base {
       </div>` : ''}`;
     card.appendChild(b);
     const q = sel => b.querySelector(sel);
-    q('.cstep .tl').textContent = this._dtT('target');
-    q('.cdial').setAttribute('aria-label', this._dtT('target_temp'));
+    if (q('.cstep .tl')) q('.cstep .tl').textContent = this._dtT('target');
+    if (q('.cdial')) q('.cdial').setAttribute('aria-label', this._dtT('target_temp'));
     if (q('.fv .fl')) q('.fv .fl').textContent = this._dtT('fan');
     if (q('.swingb')) q('.swingb').textContent = this._dtT('swing');
     if (q('.cfil .fil')) q('.cfil .fil').textContent = this._dtT('filter');
 
-    const dial = q('.cdial'), kw = q('.kw'), tks = b.querySelectorAll('.tks line'),
-      tb = q('.cdial .c b'), lab = q('.lab'), now = q('.now');
     const range = () => { const a = this._dtSt(id).attributes; return { min: a.min_temp ?? 16, max: a.max_temp ?? 30 }; };
-    q('[data-a=dn]').onclick = () => this._dtClimStep(id, -1);
-    q('[data-a=up]').onclick = () => this._dtClimStep(id, +1);
-    // whole degrees under the finger; strict (the first touch): null in the middle and in the gap at the bottom
-    const tempAt = (e, strict) => {
-      const r = dial.getBoundingClientRect(), dx = e.clientX - (r.left + r.width / 2), dy = e.clientY - (r.top + r.height / 2);
-      let an = Math.atan2(dx, -dy) * 180 / Math.PI;
-      if (strict && (Math.hypot(dx, dy) < r.width * 0.3 || an < START - 15 || an > START + SWEEP + 15)) return null;
-      an = Math.max(START, Math.min(START + SWEEP, an));
-      const { min, max } = range();
-      return Math.max(min, Math.min(max, Math.round(min + (an - START) / SWEEP * (max - min))));
-    };
-    // while dragging the dial only shows the value; the service goes when the degree changes (at most every
-    // DIAL_MS) and on release: an IR climate beeps at every command, a cloud one has a rate limit
-    let drag = false, shown = null, sent = null, last = 0;
-    const show = t => { if (t !== shown) { shown = t; this._dtOptSet(id, { attributes: { temperature: t } }); } };
-    const commit = t => { if (t !== null && t !== sent) { sent = t; last = Date.now(); this._dtClimTo(id, t); } };
-    dial.addEventListener('pointerdown', e => {
-      const t = tempAt(e, true);
-      if (t === null) return;
-      drag = true; shown = null; last = Date.now(); sent = this._dtSt(id).attributes.temperature;
-      try { dial.setPointerCapture(e.pointerId); } catch (_) { /* ok */ }
-      show(t);
-    });
-    dial.addEventListener('pointermove', e => {
-      if (!drag) return;
-      show(tempAt(e, false));
-      if (Date.now() - last >= DIAL_MS) commit(shown);
-    });
-    dial.addEventListener('pointerup', () => { if (drag) { drag = false; commit(shown); } });
-    dial.addEventListener('pointercancel', () => {          // taken away by the system: back to the real state
-      if (!drag) return;
-      drag = false;
-      if (shown !== sent) this._dtOptClear(id);
-    });
-    dial.addEventListener('keydown', e => {
-      if (e.key === 'ArrowUp' || e.key === 'ArrowRight') { this._dtClimStep(id, +1); e.preventDefault(); }
-      if (e.key === 'ArrowDown' || e.key === 'ArrowLeft') { this._dtClimStep(id, -1); e.preventDefault(); }
-    });
+    // single-target dial
+    const dial = q('.cdial'), kw = q('.cdial .kw'), tks = b.querySelectorAll('.tks line'),
+      tb = q('.cdial .c b'), lab = q('.cdial .lab'), now = q('.cdial .now');
+    if (dial) {
+      q('[data-a=dn]').onclick = () => this._dtClimStep(id, -1);
+      q('[data-a=up]').onclick = () => this._dtClimStep(id, +1);
+      // whole steps under the finger; strict (the first touch): null in the middle and in the gap at the bottom
+      const tempAt = (e, strict) => {
+        const r = dial.getBoundingClientRect(), dx = e.clientX - (r.left + r.width / 2), dy = e.clientY - (r.top + r.height / 2);
+        let an = Math.atan2(dx, -dy) * 180 / Math.PI;
+        if (strict && (Math.hypot(dx, dy) < r.width * 0.3 || an < START - 15 || an > START + SWEEP + 15)) return null;
+        an = Math.max(START, Math.min(START + SWEEP, an));
+        const { min, max } = range();
+        return Math.max(min, Math.min(max, Math.round(min + (an - START) / SWEEP * (max - min))));
+      };
+      let drag = false, shown = null, sent = null, last = 0;
+      const show = t => { if (t !== shown) { shown = t; this._dtOptSet(id, { attributes: { temperature: t } }); } };
+      const commit = t => { if (t !== null && t !== sent) { sent = t; last = Date.now(); this._dtClimTo(id, t); } };
+      dial.addEventListener('pointerdown', e => {
+        const t = tempAt(e, true);
+        if (t === null) return;
+        drag = true; shown = null; last = Date.now(); sent = this._dtSt(id).attributes.temperature;
+        try { dial.setPointerCapture(e.pointerId); } catch (_) { /* ok */ }
+        show(t);
+      });
+      dial.addEventListener('pointermove', e => {
+        if (!drag) return;
+        show(tempAt(e, false));
+        if (Date.now() - last >= DIAL_MS) commit(shown);
+      });
+      dial.addEventListener('pointerup', () => { if (drag) { drag = false; commit(shown); } });
+      dial.addEventListener('pointercancel', () => {
+        if (!drag) return;
+        drag = false;
+        if (shown !== sent) this._dtOptClear(id);
+      });
+      dial.addEventListener('keydown', e => {
+        if (e.key === 'ArrowUp' || e.key === 'ArrowRight') { this._dtClimStep(id, +1); e.preventDefault(); }
+        if (e.key === 'ArrowDown' || e.key === 'ArrowLeft') { this._dtClimStep(id, -1); e.preventDefault(); }
+      });
+    }
+    // range: two steppers (heat to / cool to)
+    const loB = q('.rgrow[data-k=lo] b'), hiB = q('.rgrow[data-k=hi] b'), rnow = q('.cnow2');
+    if (isRange) {
+      const cur = () => { const a = this._dtSt(id).attributes; return { lo: a.target_temp_low ?? a.min_temp ?? 16, hi: a.target_temp_high ?? a.max_temp ?? 30 }; };
+      const d = () => this._dtClimStepSize(this._dtSt(id));
+      q('[data-a=lodn]').onclick = () => { const c = cur(); this._dtClimRange(id, c.lo - d(), c.hi); };
+      q('[data-a=loup]').onclick = () => { const c = cur(); this._dtClimRange(id, c.lo + d(), c.hi); };
+      q('[data-a=hidn]').onclick = () => { const c = cur(); this._dtClimRange(id, c.lo, c.hi - d()); };
+      q('[data-a=hiup]').onclick = () => { const c = cur(); this._dtClimRange(id, c.lo, c.hi + d()); };
+    }
+    // read-only current temperature (no settable target)
+    const roB = q('.cro b'), roNow = q('.cro .now');
     b.querySelectorAll('.cseg button').forEach(btn => {
       btn.onclick = () => this._dtCmd('climate', 'set_hvac_mode', { entity_id: id, hvac_mode: btn.dataset.m }, { state: btn.dataset.m });
     });
     const fdn = q('[data-a=fdn]'), fup = q('[data-a=fup]'), fvb = q('.fanctl .fv b');
-    const fanStep = d => {
+    const fanStep = dir => {
       const a = this._dtSt(id).attributes;
       let i = fanModes.indexOf(a.fan_mode);
       if (i < 0) i = 0;
-      const n = Math.max(0, Math.min(fanModes.length - 1, i + d));
+      const n = Math.max(0, Math.min(fanModes.length - 1, i + dir));
       if (n !== i) this._dtCmd('climate', 'set_fan_mode', { entity_id: id, fan_mode: fanModes[n] }, { attributes: { fan_mode: fanModes[n] } });
     };
     if (fdn) fdn.onclick = () => fanStep(-1);
     if (fup) fup.onclick = () => fanStep(+1);
     const swingBtn = q('[data-a=swing]');
     if (swingBtn) swingBtn.onclick = () => {
-      // whole words: "horizontal" contains "on" and must not win over "on" / "both" / "vertical"
       const is = (x, w) => String(x).toLowerCase() === w;
       const onv = ['on', 'both', 'vertical', 'horizontal'].map(w => swingModes.find(x => is(x, w))).find(Boolean)
         || swingModes.find(x => !is(x, 'off')) || swingModes[swingModes.length - 1];
@@ -1081,23 +1210,31 @@ export const DeviceTiles = Base => class extends Base {
     const fil = q('.cfil'), filIc = fil && fil.querySelector('.fi'), filV = fil && fil.querySelector('.r b'),
       filLn = fil && fil.querySelector('.ln i');
     const ang = t => { const { min, max } = range(); return START + SWEEP * ((t - min) / (max - min || 1)); };
+    const nowStr = a => (typeof a.current_temperature === 'number' ? this._dtT('now_temp', { t: a.current_temperature }) : '')
+      + (typeof a.current_humidity === 'number' ? ` · 💧 ${a.current_humidity}%` : '');
     return () => {
       const st = this._dtSt(id);
       if (!st) return;
       const a = st.attributes, mode = st.state, m = this._dtHvac(st, mode);
       if (this._dtRealMode(st)) this._dtLastMode(id, mode);
-      const t = typeof a.temperature === 'number' ? a.temperature : a.current_temperature || 22;
-      const an = ang(t), idx = Math.round((an - START) / SWEEP * (tks.length - 1));
-      for (let i = 0; i < tks.length; i++) tks[i].setAttribute('stroke', i <= idx ? m.col[0] : 'rgba(255,255,255,.13)');
-      kw.style.transform = `rotate(${an}deg)`;
-      tb.textContent = `${t}°`;
-      lab.textContent = m.label; lab.style.color = m.col[0];
-      dial.setAttribute('aria-valuenow', t);
-      now.textContent = (typeof a.current_temperature === 'number' ? this._dtT('now_temp', { t: a.current_temperature }) : '')
-        + (typeof a.current_humidity === 'number' ? ` · 💧 ${a.current_humidity}%` : '');
+      if (dial) {
+        const t = typeof a.temperature === 'number' ? a.temperature : a.current_temperature || 22;
+        const an = ang(t), idx = Math.round((an - START) / SWEEP * (tks.length - 1));
+        for (let i = 0; i < tks.length; i++) tks[i].setAttribute('stroke', i <= idx ? m.col[0] : 'rgba(255,255,255,.13)');
+        kw.style.transform = `rotate(${an}deg)`;
+        tb.textContent = this._dtTempStr(st, t) + '°';
+        lab.textContent = m.label; lab.style.color = m.col[0];
+        dial.setAttribute('aria-valuenow', t);
+        now.textContent = nowStr(a);
+      }
+      if (loB) loB.textContent = typeof a.target_temp_low === 'number' ? this._dtTempStr(st, a.target_temp_low) + '°' : '—';
+      if (hiB) hiB.textContent = typeof a.target_temp_high === 'number' ? this._dtTempStr(st, a.target_temp_high) + '°' : '—';
+      if (rnow) rnow.textContent = nowStr(a);
+      if (roB) { roB.textContent = m.label; roB.style.color = m.col[0]; }
+      if (roNow) roNow.textContent = nowStr(a);
       b.querySelectorAll('.cseg button').forEach(x => x.classList.toggle('act', x.dataset.m === mode));
       if (fvb) {
-        fvb.textContent = a.fan_mode || '—';
+        fvb.textContent = a.fan_mode ? this._dtAttr(st, 'fan_mode', a.fan_mode) : '—';
         const i = fanModes.indexOf(a.fan_mode);
         if (fdn) fdn.disabled = i <= 0;
         if (fup) fup.disabled = i >= fanModes.length - 1;

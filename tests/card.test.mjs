@@ -845,3 +845,74 @@ test('config: vacuum_cards is checked', () => {
   assert.throws(() => el.setConfig({ ...base, vacuum_cards: [{ entity: 'vacuum.x' }] }), /vacuum_cards/);
   assert.throws(() => el.setConfig({ ...base, vacuum_cards: { vacuum: 'vacuum.x' } }), /vacuum_cards/);
 });
+
+// ---------------------------------------------------------------- supported_features: covers and climate (0.4.5)
+test('cover tile: a simple open/close motor shows no stop or position button, device_class icon', async () => {
+  const el = mount();
+  const h = panelHass();
+  h.states['cover.living'].attributes = { supported_features: 1 | 2, friendly_name: 'Gate', device_class: 'gate' };
+  el.hass = h;
+  el.selectRoom('living');
+  await tick(); await tick();
+  const t = el.shadowRoot.querySelector('#pList .ct.cover');
+  assert.ok(t.querySelector('[data-a=up]') && t.querySelector('[data-a=down]'));
+  assert.equal(t.querySelector('[data-a=stop]'), null);
+  assert.equal(t.querySelector('[data-a=half]'), null);
+  assert.equal(t.querySelector('.cic ha-icon').getAttribute('icon'), 'mdi:gate-open');   // state open
+});
+
+test('cover popup: a garage door has no shutter visual and no position controls', () => {
+  const el = mount();
+  const h = panelHass();
+  h.states['cover.living'].attributes = { supported_features: 1 | 2, friendly_name: 'Garage', device_class: 'garage' };
+  el.hass = h;
+  el.openDevicePopup('cover.living');
+  const pop = el.shadowRoot.getElementById('fpPop');
+  assert.equal(pop.querySelector('.cshut'), null);
+  assert.equal(pop.querySelector('[data-a=half]'), null);
+  assert.ok(pop.querySelector('[data-a=up]') && pop.querySelector('[data-a=down]'));
+});
+
+test('cover popup: a venetian blind gets a tilt stepper', () => {
+  const el = mount();
+  const h = panelHass();
+  h.states['cover.living'].attributes = { supported_features: 1 | 2 | 4 | 8 | 128, current_position: 60, current_tilt_position: 40, friendly_name: 'Blind', device_class: 'blind' };
+  el.hass = h;
+  el.openDevicePopup('cover.living');
+  const pop = el.shadowRoot.getElementById('fpPop');
+  assert.ok(pop.querySelector('.cshut'));                                 // still has position
+  assert.ok(pop.querySelector('.ctilt'));
+  assert.equal(pop.querySelector('.ctilt b').textContent, '40%');
+  pop.querySelector('[data-a=tup]').onclick();
+  assert.deepEqual(h.calls.pop(), ['cover', 'set_cover_tilt_position', { entity_id: 'cover.living', tilt_position: 50 }]);
+});
+
+test('climate popup: a range thermostat shows heat/cool steppers instead of the dial', () => {
+  const el = mount();
+  const h = climateHass();
+  h.states['climate.ac'].state = 'heat_cool';
+  h.states['climate.ac'].attributes = { friendly_name: 'Heat pump', hvac_modes: ['off', 'heat_cool'],
+    supported_features: 2 | 128 | 256, target_temp_low: 19, target_temp_high: 23, min_temp: 7, max_temp: 35 };
+  el.hass = h;
+  el.openDevicePopup('climate.ac');
+  const pop = el.shadowRoot.getElementById('fpPop');
+  assert.equal(pop.querySelector('.cdial'), null);
+  assert.ok(pop.querySelector('.crange'));
+  assert.equal(pop.querySelector('.rgrow[data-k=lo] b').textContent, '19°');
+  assert.equal(pop.querySelector('.rgrow[data-k=hi] b').textContent, '23°');
+  pop.querySelector('[data-a=hiup]').onclick();
+  assert.deepEqual(h.calls.pop(), ['climate', 'set_temperature', { entity_id: 'climate.ac', target_temp_low: 19, target_temp_high: 24 }]);
+});
+
+test('climate popup: no temperature controls when the device has no settable target', () => {
+  const el = mount();
+  const h = climateHass();
+  h.states['climate.ac'].state = 'fan_only';
+  h.states['climate.ac'].attributes = { friendly_name: 'Fan', hvac_modes: ['off', 'fan_only'], supported_features: 8 };
+  el.hass = h;
+  el.openDevicePopup('climate.ac');
+  const pop = el.shadowRoot.getElementById('fpPop');
+  assert.equal(pop.querySelector('.cdial'), null);
+  assert.equal(pop.querySelector('.crange'), null);
+  assert.ok(pop.querySelector('.cro'));
+});

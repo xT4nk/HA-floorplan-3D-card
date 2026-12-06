@@ -21,14 +21,14 @@
  * modules after an update (HACS versions only this file's URL). Bump VERSION
  * and every ?v= together; tests/release.test.mjs checks it.
  */
-import { normalizeConfig, buildPlan } from './floorplan-geometry.js?v=0.4.4';
-import { FloorplanScene, THREE } from './floorplan-scene.js?v=0.4.4';
-import { DEMO_PLAN } from './floorplan-demo.js?v=0.4.4';
-import { DeviceTiles, DEVICE_CSS, DEVICE_TEXT } from './floorplan-devices.js?v=0.4.4';
-import { Sky, skyPhase, isNightAt, weatherIcon, WEATHER_CSS, HOME_SVG } from './floorplan-sky.js?v=0.4.4';
+import { normalizeConfig, buildPlan } from './floorplan-geometry.js?v=0.4.5';
+import { FloorplanScene, THREE } from './floorplan-scene.js?v=0.4.5';
+import { DEMO_PLAN } from './floorplan-demo.js?v=0.4.5';
+import { DeviceTiles, DEVICE_CSS, DEVICE_TEXT } from './floorplan-devices.js?v=0.4.5';
+import { Sky, skyPhase, isNightAt, weatherIcon, WEATHER_CSS, HOME_SVG } from './floorplan-sky.js?v=0.4.5';
 
 export { THREE, FloorplanScene, normalizeConfig, buildPlan, DeviceTiles, DEVICE_CSS, DEVICE_TEXT };
-export const VERSION = '0.4.4';
+export const VERSION = '0.4.5';
 
 const DOMAIN_ORDER = ['light', 'climate', 'cover', 'fan', 'media_player', 'switch', 'vacuum', 'lock',
   'humidifier', 'water_heater', 'sensor', 'binary_sensor', 'camera', 'scene', 'script', 'button'];
