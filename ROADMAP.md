@@ -22,11 +22,13 @@ integration, and you configure them in YAML.
 | 0.4.4 | **Weather sky**: the sky behind the plan follows the weather and the sun (clouds, rain, snow, stars at night), with the temperature, the indoor values and the next 24 hours on screen |
 | 0.4.5 | Covers and climate follow `supported_features`: only the buttons each device has, tilt for venetian blinds, thermostats with two targets, the device's temperature step |
 | 0.5.0 | **Overview of the home**: power with a limit, a 24 h graph and a breakdown by device; the shopping list (`todo`); chips for the devices at work; a right column that can be hidden |
+| 0.5.1 | **Lights and air where they are**: a halo around a lamp or along an LED strip; the air of the climate units, coloured by mode, with waves while they work |
 
 ## Next
 
 | Version | Planned |
 |---|---|
+| 0.5.x | Presence: a room pulses softly while its motion or occupancy sensor is on. Layers: chips to show or hide lights, climate, presence and openings in the plan |
 | 0.5.x | `supported_features` for more device types; keyboard and screen-reader access to tiles and popups |
 | 0.6.0 | A visual editor in Home Assistant's card editor (`getConfigElement`), as a first step towards drawing the plan |
 
@@ -36,5 +38,10 @@ Ideas, in no fixed order.
 
 - **More of `supported_features`.** Covers and climate follow it since 0.4.5; next are the other device types,
   and the temperature unit from the device (°F).
+- **Devices in the plan**: an icon where each device is, animated while it works (a speaker playing, a
+  washing machine running, the robot vacuum), placed in YAML first and dragged in the visual editor later.
+- **The last 24 hours**: a bar to replay the day in the plan from Home Assistant's history (lights, motion,
+  doors, shutters).
+- **Robot vacuum on the map**: its real position and path, where the integration gives them.
 - **Visual editor**: draw the rooms instead of typing coordinates, maybe over a picture of the plan.
 - **1.0.0**: once the YAML format is stable, with the card in HACS's default list.

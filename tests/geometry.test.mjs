@@ -133,3 +133,35 @@ test('duplicate opening ids are refused (also against the automatic ones)', () =
   assert.doesNotThrow(() => normalizeConfig({ rooms, openings: [
     { type: 'window', at: [100, 0] }, { type: 'window', at: [300, 0] }] }));
 });
+
+test('lights with a place: lamp (at) and strip (from/to), plain ids stay whole-room lights', () => {
+  const m = normalizeConfig({ rooms: [{ id: 'a', rect: [0, 0, 400, 300], lights: ['light.ceiling',
+    { entity: 'light.lamp', at: [20, 30] }, { entity: 'light.strip', from: [0, 290], to: [100, 290], height: 40, radius: 60 },
+    { entity: 'light.plain' }] }] });
+  const r = m.rooms[0];
+  assert.deepEqual(r.lights, ['light.ceiling', 'light.lamp', 'light.strip', 'light.plain']);
+  assert.equal(r.spots.length, 2);
+  assert.deepEqual(r.spots[0], { entity: 'light.lamp', a: [20, 30], b: null, radius: 220, height: null, rooms: ['a'] });
+  assert.deepEqual(r.spots[1], { entity: 'light.strip', a: [0, 290], b: [100, 290], radius: 60, height: 40, rooms: ['a'] });
+  const bad = l => () => normalizeConfig({ rooms: [{ id: 'a', rect: [0, 0, 400, 300], lights: [l] }] });
+  assert.throws(bad({ at: [1, 2] }), /entity/);
+  assert.throws(bad({ entity: 'light.x', at: [1] }), /"at" must be/);
+  assert.throws(bad({ entity: 'light.x', from: [1, 2] }), /"from" and "to"/);
+  assert.throws(bad({ entity: 'light.x', at: [1, 2], radius: 0 }), /radius/);
+});
+
+test('climate: auto by default, false for none, units with a place and the rooms the air reaches', () => {
+  const rooms = [{ id: 'a', rect: [0, 0, 400, 300] }, { id: 'b', rect: [400, 0, 200, 300], climate: false },
+    { id: 'c', rect: [0, 300, 600, 200], climate: [{ entity: 'climate.c', at: [590, 310], spread: ['b'], reach: 300 }, 'climate.d'] }];
+  const m = normalizeConfig({ rooms });
+  assert.equal(m.rooms[0].climate, 'auto');
+  assert.deepEqual(m.rooms[1].climate, []);
+  assert.deepEqual(m.rooms[2].climate, [{ entity: 'climate.c', at: [590, 310], spread: ['b'], reach: 300, height: null },
+    { entity: 'climate.d', at: null, spread: [], reach: null, height: null }]);
+  const bad = c => () => normalizeConfig({ rooms: [{ id: 'a', rect: [0, 0, 400, 300], climate: c }, { id: 'b', rect: [400, 0, 100, 100] }] });
+  assert.throws(bad([{ entity: 'climate.x', spread: ['nope'] }]), /spread/);
+  assert.throws(bad([{ entity: 'climate.x', spread: ['a'] }]), /spread/);
+  assert.throws(bad([{ at: [1, 2] }]), /entity/);
+  assert.throws(bad([{ entity: 'climate.x', reach: -1 }]), /reach/);
+  assert.doesNotThrow(bad({ entity: 'climate.x', spread: ['b'] }));
+});

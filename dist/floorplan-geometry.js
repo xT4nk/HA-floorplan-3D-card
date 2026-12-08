@@ -114,6 +114,55 @@ function roomPolygon(r, i) {
   fail(`${where}: give either "rect: [x, y, width, depth]" or "points: [[x, y], ...]"`);
 }
 
+const isPos = v => typeof v === 'number' && v > 0;
+
+/* Lights with a place: `{ entity, at: [x, y] }` (a lamp) or `{ entity, from, to }` (a strip), with
+ * optional radius (cm of light around it) and height (cm over the floor). Plain ids light the whole room. */
+function lightSpots(r, i) {
+  if (r.lights === undefined) return [];
+  const where = `rooms[${i}]${r.id ? ` (${r.id})` : ''}`;
+  if (!Array.isArray(r.lights)) fail(`${where}: "lights" must be a list of light ids or { entity, at | from/to }`);
+  const out = [];
+  r.lights.forEach((l, j) => {
+    if (typeof l === 'string') return;
+    const w = `${where} lights[${j}]`;
+    if (!l || typeof l !== 'object' || typeof l.entity !== 'string') fail(`${w}: give "entity: light.…"`);
+    if (l.radius !== undefined && !isPos(l.radius)) fail(`${w}: "radius" must be a positive number (cm)`);
+    if (l.height !== undefined && !(typeof l.height === 'number' && l.height >= 0)) fail(`${w}: "height" must be a number (cm)`);
+    let a, b = null;
+    if (l.at !== undefined) { if (!isPoint(l.at)) fail(`${w}: "at" must be [x, y]`); a = l.at; }
+    else if (l.from !== undefined || l.to !== undefined) {
+      if (!isPoint(l.from) || !isPoint(l.to)) fail(`${w}: "from" and "to" must be [x, y]`);
+      a = l.from; b = l.to;
+    } else return;                                   // { entity } alone: like a plain id
+    out.push({ entity: l.entity, a: [a[0], a[1]], b: b && [b[0], b[1]], radius: l.radius ?? (b ? 130 : 220),
+      height: l.height ?? null, rooms: [String(r.id ?? r.area ?? `room_${i + 1}`)] });
+  });
+  return out;
+}
+
+/* Climate units: 'auto' (the area's climate entities, air from the middle of the room), [] (`climate: false`)
+ * or a list of { entity, at, spread: [room ids], reach, height }. */
+function climateSources(r, i) {
+  if (r.climate === undefined) return 'auto';
+  if (r.climate === false) return [];
+  const where = `rooms[${i}]${r.id ? ` (${r.id})` : ''}`;
+  const list = Array.isArray(r.climate) ? r.climate : [r.climate];
+  return list.map((c, j) => {
+    const w = `${where} climate[${j}]`;
+    if (typeof c === 'string') c = { entity: c };
+    if (!c || typeof c !== 'object' || typeof c.entity !== 'string')
+      fail(`${w}: give "entity: climate.…" (or "climate: false")`);
+    if (c.at !== undefined && !isPoint(c.at)) fail(`${w}: "at" must be [x, y]`);
+    if (c.spread !== undefined && (!Array.isArray(c.spread) || c.spread.some(id => typeof id !== 'string' && typeof id !== 'number')))
+      fail(`${w}: "spread" must be a list of room ids`);
+    if (c.reach !== undefined && !isPos(c.reach)) fail(`${w}: "reach" must be a positive number (cm)`);
+    if (c.height !== undefined && !(typeof c.height === 'number' && c.height >= 0)) fail(`${w}: "height" must be a number (cm)`);
+    return { entity: c.entity, at: c.at ? [c.at[0], c.at[1]] : null, spread: (c.spread || []).map(String),
+      reach: c.reach ?? null, height: c.height ?? null };
+  });
+}
+
 /* Validates the user config and returns the normalized model. Throws an Error
  * with a readable message (Lovelace shows it in the error card). */
 export function normalizeConfig(config) {
@@ -146,7 +195,9 @@ export function normalizeConfig(config) {
       floor: r.floor ?? null,
       entities: Array.isArray(r.entities) ? r.entities : null,
       exclude: Array.isArray(r.exclude_entities) ? r.exclude_entities : [],
-      lights: Array.isArray(r.lights) ? r.lights : null,
+      lights: Array.isArray(r.lights) ? r.lights.map(l => (typeof l === 'string' ? l : l.entity)) : null,
+      spots: lightSpots(r, i),
+      climate: climateSources(r, i),
       temperature: r.temperature ?? null,
       humidity: r.humidity ?? null,
       walls: r.walls !== false,                        // walls: false → open area (terrace, balcony)
@@ -157,6 +208,8 @@ export function normalizeConfig(config) {
     };
   });
   for (const r of rooms) {
+    if (Array.isArray(r.climate)) for (const c of r.climate) for (const id of c.spread)
+      if (id === r.id || !rooms.some(q => q.id === id)) fail(`room "${r.id}": "spread" must list the ids of other rooms`);
     if (r.railing && r.walls) fail(`room "${r.id}": "railing: true" needs "walls: false"`);
     if (r.part_of === null) continue;
     const parent = rooms.find(q => q.id === r.part_of);

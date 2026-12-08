@@ -85,7 +85,9 @@ customElements.define('my-home-card', MyHomeCard);
 |---|---|---|
 | `roomName(room)` | `name`, else the area name, else `id` | |
 | `getRoomEntities(room)` | entities of the area (or `entities:`), sorted by domain | used by the default panel |
-| `getRoomState(room)` | `{ glow: {intensity, color}, sub: "21.4° · 48%" }` | called on every `hass` update: keep it cheap |
+| `getRoomState(room)` | `{ glow: {intensity, color}, sub: "21.4° · 48%" }` | called on every `hass` update: keep it cheap. The glow leaves out the lights that have a place |
+| `getLightSpotState(id)` | on: `{ intensity: brightness 0..1, color: rgb_color }`; off: `{ intensity: 0 }` | for the lights with a place (`lights: [{ entity, at }]`) |
+| `getClimateState(id)` | from `hvac_action`, else the mode: `{ mode: 'cool'\|'heat'\|'dry'\|'fan', active, label: '22°' }`; `null` when off | the air of a climate unit; `active: false` = a faint tint, no waves |
 | `renderRoomPanel(room, list)` | chips, `renderPanelTop()`, then the sections of the `sections` option with `createPanelTile()` or native tile cards | override only to replace the whole panel; may be `async`; check `this._room === room.id` after awaits |
 | `isPanelChip(id)` | temperature, humidity, illuminance sensors; motion, occupancy, door, window, moisture | chips row at the top of the panel instead of a section |
 | `renderPanelTop(room)` | `[]` | elements above the sections; called first on every render. A `.grid` element is animated tile by tile |
@@ -94,6 +96,7 @@ customElements.define('my-home-card', MyHomeCard);
 | `deviceGroup(id)` | from `light_groups` | `{ name, icon, entities }` shown and driven as one light, or `null` |
 | `vacuumCard(id)` | from `vacuum_cards` | the X20+ Vacuum Card config of a vacuum (`{ …its options }`), or `null`. With a config and the card installed, the vacuum's popup shows that card |
 | `mediaRemote(id)` | from `media_remotes` | the [TV Remote Card](https://github.com/xT4nk/HA-TV-Remote-Card) config of a media player (`{ remote, …its options }`), or `null`. With a config and the card installed, the media popup gets a Remote tab |
+| `onDeviceTap(id)` | the device popup (more-info with `tiles: native`) | a tap on a lamp with a place or on the badge of a climate unit |
 | `onOpeningTap(opening)` | the popup of `cover` (more-info with `tiles: native`), else more-info of `contact` | `opening` has `id, type, name, cover, contact, rooms, center…` |
 | `getActiveInfo(id, state, listed)` | climate on, vacuum cleaning or returning, media playing, cover moving; an entity of the `active` option also when on or running (`on`, `run`, `running`…) | `{ name, sub, sev }` for a chip in the overview (`sev`: `null`, `'warn'` or `'alert'` colours the dot), or `null`. `listed` = the entity is in `active`. Called for the entities of the plan's areas and those in `active` |
 | `getRoomMeta(room, state)` | `"16.6 m² · 21.4° · 48%"` | second line of the panel header; `''` hides it |
@@ -149,7 +152,9 @@ customElements.define('my-tiles', MyTiles);
 
 ## Scene API (`FloorplanScene`)
 `setRoomGlow(id, 0..1, [r,g,b])`, `setRoomSubLabel(id, text)`, `setRoomName(id, text)`,
-`setShutter(openingId, closed 0..1)`, `setOpenAlert(openingId, bool)`, `focusRoom(id | null)`, `resetView()`,
+`setShutter(openingId, closed 0..1)`, `setOpenAlert(openingId, bool)`,
+`setLightSpot(key, { rooms, a, b, radius, height }, 0..1, [r,g,b])`,
+`setClimate(key, { rooms, a, radius, height }, { mode, active, label } | null)` (built on the first call for a key), `focusRoom(id | null)`, `resetView()`,
 `setTheme('dark' | 'light')`, `setAutoRotate(bool)`, `setInset({left, right, top, bottom} | null)`,
 `addToRoom(id, object3D)`, `invalidate()` (draw one
 frame after you changed something yourself), `scene`, `camera`, `world` (Three.js objects).

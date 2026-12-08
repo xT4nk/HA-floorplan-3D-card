@@ -35,7 +35,7 @@ function fakeScene() {
   const calls = [];
   const rec = name => (...a) => calls.push([name, ...a]);
   return { calls, setTheme: rec('theme'), setRoomName() {}, setRoomGlow: rec('glow'), setRoomSubLabel: rec('sub'),
-    setShutter() {}, setOpenAlert() {}, setActive() {}, setSize() {}, setInset: rec('inset'), focusRoom: rec('focus'),
+    setShutter() {}, setOpenAlert() {}, setLightSpot: rec('spot'), setClimate: rec('air'), setActive() {}, setSize() {}, setInset: rec('inset'), focusRoom: rec('focus'),
     resetView() {}, dispose() {}, invalidate() {} };
 }
 let n = 0;
@@ -1136,4 +1136,78 @@ test('room temperature: an oven in the area is not taken for the room', () => {
   h.areas.kitchen.temperature_entity_id = 'sensor.a_oven_temperature';   // chosen in HA: the owner knows best
   el.hass = { ...h };
   assert.equal(el._roomSensor(kitchen, 'temperature', el.areaEntities(kitchen)), 'sensor.a_oven_temperature');
+});
+
+test('a light with a place makes its own halo, not the glow of the whole room', () => {
+  const rooms = JSON.parse(JSON.stringify(DEMO_PLAN.rooms));
+  rooms[0].lights = [{ entity: 'light.living', at: [40, 40] }];
+  const el = mount(Floorplan3DCard, { rooms });
+  el.hass = fakeHass();
+  const C = el._scene.calls;
+  assert.deepEqual(C.find(c => c[0] === 'glow' && c[1] === 'living').slice(2, 3), [0]);
+  const spot = C.filter(c => c[0] === 'spot');
+  assert.equal(spot.length, 1);
+  assert.equal(spot[0][1], 'l:living:light.living');
+  assert.deepEqual(spot[0][2].a, [40, 40]);
+  assert.deepEqual(spot[0].slice(3), [1, [255, 179, 92]]);
+  el.hass = fakeHass({ states: [st('light.living', 'on', { brightness: 255 })] });   // nothing changed: no new call
+  assert.equal(C.filter(c => c[0] === 'spot').length, 1);
+  el.hass = fakeHass({ states: [st('light.living', 'off')] });
+  assert.deepEqual(C.filter(c => c[0] === 'spot').pop().slice(3), [0, null]);
+});
+
+test('climate air: the area\'s units by default, placed ones where they are, not twice', () => {
+  const hass = extra => { const h = fakeHass({ states: [st('climate.k', 'cool', { temperature: 24, hvac_action: 'cooling' }),
+    st('climate.l', 'heat', { temperature: 21.5, hvac_action: 'idle' }), ...(extra || [])] });
+    h.entities['climate.k'] = { entity_id: 'climate.k', area_id: 'kitchen' };
+    h.entities['climate.l'] = { entity_id: 'climate.l', area_id: 'living_room' };
+    return h; };
+  let el = mount();
+  el.hass = hass();
+  let air = el._scene.calls.filter(c => c[0] === 'air');
+  const k = air.find(c => c[1] === 'a:kitchen:climate.k');
+  assert.deepEqual(k[2].rooms, ['kitchen']);
+  assert.deepEqual(k[2].a, el._model.rooms.find(r => r.id === 'kitchen').labelAt);   // no place: the middle of the room
+  assert.deepEqual(k[3], { mode: 'cool', active: true, label: '24°' });
+  assert.deepEqual(air.find(c => c[1] === 'a:living:climate.l')[3], { mode: 'heat', active: false, label: '21.5°' });
+
+  const rooms = JSON.parse(JSON.stringify(DEMO_PLAN.rooms));
+  rooms[2].climate = [{ entity: 'climate.k', at: [810, 300], spread: ['kitchen'] }];   // the unit is in the hall
+  el = mount(Floorplan3DCard, { rooms });
+  el.hass = hass();
+  air = el._scene.calls.filter(c => c[0] === 'air');
+  assert.equal(air.filter(c => c[1].endsWith('climate.k')).length, 1);
+  const h = air.find(c => c[1] === 'a:hall:climate.k')[2];
+  assert.deepEqual(h.rooms, ['hall', 'kitchen']);
+  assert.deepEqual(h.a, [810, 300]);
+  assert.ok(h.radius > 300);                                         // reaches far into the kitchen
+  el.hass = hass([st('climate.k', 'off')]);
+  assert.equal(el._scene.calls.filter(c => c[0] === 'air').pop()[3], null);
+});
+
+test('getClimateState: hvac_action first, else the mode; off and unavailable show nothing', () => {
+  const el = mount();
+  const at = (state, a) => { el.hass = fakeHass({ states: [st('climate.x', state, a)] }); return el.getClimateState('climate.x'); };
+  assert.deepEqual(at('cool', { temperature: 24, hvac_action: 'cooling' }), { mode: 'cool', active: true, label: '24°' });
+  assert.deepEqual(at('heat_cool', { target_temp_low: 20, target_temp_high: 24, hvac_action: 'heating' }),
+    { mode: 'heat', active: true, label: '20°–24°' });
+  assert.deepEqual(at('cool', { temperature: 24, hvac_action: 'fan' }), { mode: 'fan', active: true, label: '24°' });
+  assert.deepEqual(at('dry', { temperature: 24 }), { mode: 'dry', active: true, label: '24°' });   // no hvac_action
+  assert.deepEqual(at('auto', {}), { mode: 'fan', active: false, label: '' });
+  assert.equal(at('cool', { hvac_action: 'off' }), null);
+  assert.equal(at('off', {}), null);
+  assert.equal(at('unavailable', {}), null);
+});
+
+test('tap on a device in the plan (lamp, climate badge) opens its popup; more-info with tiles: native', () => {
+  const opened = [];
+  let el = mount();
+  el.hass = fakeHass();
+  el.openDevicePopup = id => opened.push(['popup', id]);
+  el._onPick({ kind: 'device', id: 'climate.x' });
+  el = mount(Floorplan3DCard, { tiles: 'native' });
+  el.hass = fakeHass();
+  el.openMoreInfo = id => opened.push(['more-info', id]);
+  el._onPick({ kind: 'device', id: 'light.lamp' });
+  assert.deepEqual(opened, [['popup', 'climate.x'], ['more-info', 'light.lamp']]);
 });

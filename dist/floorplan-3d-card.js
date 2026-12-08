@@ -21,14 +21,14 @@
  * modules after an update (HACS versions only this file's URL). Bump VERSION
  * and every ?v= together; tests/release.test.mjs checks it.
  */
-import { normalizeConfig, buildPlan } from './floorplan-geometry.js?v=0.5.0';
-import { FloorplanScene, THREE } from './floorplan-scene.js?v=0.5.0';
-import { DEMO_PLAN } from './floorplan-demo.js?v=0.5.0';
-import { DeviceTiles, DEVICE_CSS, DEVICE_TEXT } from './floorplan-devices.js?v=0.5.0';
-import { Sky, skyPhase, isNightAt, weatherIcon, WEATHER_CSS, HOME_SVG } from './floorplan-sky.js?v=0.5.0';
+import { normalizeConfig, buildPlan } from './floorplan-geometry.js?v=0.5.1';
+import { FloorplanScene, THREE } from './floorplan-scene.js?v=0.5.1';
+import { DEMO_PLAN } from './floorplan-demo.js?v=0.5.1';
+import { DeviceTiles, DEVICE_CSS, DEVICE_TEXT } from './floorplan-devices.js?v=0.5.1';
+import { Sky, skyPhase, isNightAt, weatherIcon, WEATHER_CSS, HOME_SVG } from './floorplan-sky.js?v=0.5.1';
 
 export { THREE, FloorplanScene, normalizeConfig, buildPlan, DeviceTiles, DEVICE_CSS, DEVICE_TEXT };
-export const VERSION = '0.5.0';
+export const VERSION = '0.5.1';
 
 const DOMAIN_ORDER = ['light', 'climate', 'cover', 'fan', 'media_player', 'switch', 'vacuum', 'lock',
   'humidifier', 'water_heater', 'sensor', 'binary_sensor', 'camera', 'scene', 'script', 'button'];
@@ -315,6 +315,7 @@ export class Floorplan3DCard extends DeviceTiles(HTMLElement) {
       && (!Array.isArray(config.active) || config.active.some(e => typeof e !== 'string')))
       throw new Error('floorplan-3d-card: "active" must be false or a list of entity ids');
     this._config = config;
+    this._climDesc = null; this._climPlaced = null;
     this._model = model;
     this._plan = plan;
     this._teardownScene();
@@ -475,6 +476,7 @@ export class Floorplan3DCard extends DeviceTiles(HTMLElement) {
         S.setRoomSubLabel(room.id, st.sub || null);
       }
     }
+    this._syncSpots();
     for (const op of this._plan.openings) {
       if (op.cover) {
         const k = coverClosed(hass.states[op.cover]);
@@ -490,6 +492,48 @@ export class Floorplan3DCard extends DeviceTiles(HTMLElement) {
     this._updateWeather();
     this._ovRender();
     this.onHassUpdate(hass);
+  }
+
+  /** Light spots and climate air of every room. */
+  _syncSpots() {
+    const S = this._scene;
+    for (const room of this._model.rooms) {
+      for (const sp of room.spots) {
+        const v = this.getLightSpotState(sp.entity) || { intensity: 0, color: null };
+        const key = `l:${room.id}:${sp.entity}`, sig = `${v.intensity.toFixed(2)}|${v.color}`;
+        if (this._applied[key] !== sig) { this._applied[key] = sig; S.setLightSpot(key, sp, v.intensity, v.color); }
+      }
+      for (const c of this._climateOf(room)) {
+        const v = this.getClimateState(c.entity);
+        const key = `a:${room.id}:${c.entity}`, sig = v ? `${v.mode}|${v.active}|${v.label}` : '';
+        if (this._applied[key] !== sig) { this._applied[key] = sig; S.setClimate(key, c, v); }
+      }
+    }
+  }
+
+  /** Climate units of a room, as the scene wants them: { entity, rooms, a, radius, height }.
+   *  `climate` not set: the climate entities of the area (not placed in another room), air from the middle. */
+  _climateOf(room) {
+    let list = room.climate;
+    if (list === 'auto') {
+      if (!this._climPlaced) this._climPlaced = new Set(this._model.rooms.flatMap(r => (Array.isArray(r.climate) ? r.climate : []).map(c => c.entity)));
+      list = this.areaEntities(room).filter(id => id.startsWith('climate.') && !this._climPlaced.has(id)).map(entity => ({ entity }));
+    }
+    if (!list.length) return list;
+    this._climDesc = this._climDesc || new Map();
+    return list.map(c => {
+      const key = room.id + '|' + c.entity;
+      let d = this._climDesc.get(key);
+      if (!d) {
+        const rooms = [room.id, ...(c.spread || [])], a = c.at || room.labelAt;
+        // reach: most of the way to the farthest corner of the rooms it blows into
+        const far = Math.max(...this._model.rooms.filter(r => rooms.includes(r.id))
+          .flatMap(r => r.poly.map(([x, y]) => Math.hypot(x - a[0], y - a[1]))));
+        d = { entity: c.entity, rooms, a, radius: c.reach || Math.max(120, far * 0.85), height: c.height ?? null };
+        this._climDesc.set(key, d);
+      }
+      return d;
+    });
   }
 
   // ------------------------------------------------------------ weather
@@ -671,7 +715,8 @@ export class Floorplan3DCard extends DeviceTiles(HTMLElement) {
   getRoomState(room) {
     const hass = this._hass;
     const area = this.areaEntities(room);
-    const lights = room.lights || area.filter(id => id.startsWith('light.'));
+    const placed = new Set(room.spots.map(sp => sp.entity));   // lights with a place make their own halo
+    const lights = (room.lights || area.filter(id => id.startsWith('light.'))).filter(id => !placed.has(id));
     let n = 0, sum = 0, color = null;
     for (const id of lights) {
       const s = hass.states[id];
@@ -731,6 +776,31 @@ export class Floorplan3DCard extends DeviceTiles(HTMLElement) {
 
   /** HOOK: true when an entity goes in the chips row at the top of the panel instead of a section.
    *  Default: temperature, humidity and illuminance sensors; motion, occupancy, door, window, moisture. */
+  /** HOOK: a light with a place in the room: { intensity 0..1 (0 = off), color [r, g, b] }. */
+  getLightSpotState(id) {
+    const s = this._hass.states[id];
+    if (!s || s.state !== 'on') return { intensity: 0, color: null };
+    const b = s.attributes.brightness;
+    return { intensity: b != null ? Math.max(0.15, b / 255) : 1,
+      color: Array.isArray(s.attributes.rgb_color) ? s.attributes.rgb_color : WARM };
+  }
+
+  /** HOOK: the air of a climate unit: null (off) or { mode: cool|heat|dry|fan, active, label }.
+   *  `active` = it is working now (waves move); otherwise a faint tint of its mode. */
+  getClimateState(id) {
+    const s = this._hass.states[id];
+    if (!s || ['off', 'unavailable', 'unknown'].includes(s.state)) return null;
+    const a = s.attributes, act = a.hvac_action;
+    if (act === 'off') return null;
+    const byMode = { cool: 'cool', heat: 'heat', dry: 'dry', fan_only: 'fan' }[s.state] || 'fan';
+    const byAct = { cooling: 'cool', heating: 'heat', preheating: 'heat', defrosting: 'heat', drying: 'dry', fan: 'fan' }[act];
+    const deg = v => `${Number(v) % 1 ? Number(v).toFixed(1) : Number(v)}°`;
+    const label = a.temperature != null ? deg(a.temperature)
+      : a.target_temp_low != null && a.target_temp_high != null ? `${deg(a.target_temp_low)}–${deg(a.target_temp_high)}` : '';
+    // no hvac_action from the integration: its mode says what it is doing
+    return { mode: byAct || byMode, active: act == null ? s.state !== 'heat_cool' && s.state !== 'auto' : !!byAct, label };
+  }
+
   isPanelChip(id) {
     const cls = CHIP_CLASSES[id.split('.')[0]];
     return !!cls && cls.includes(deviceClass(this._hass, id));
@@ -756,6 +826,13 @@ export class Floorplan3DCard extends DeviceTiles(HTMLElement) {
   }
 
   /** HOOK: tap on a window or door. Default: the popup of its cover, else more-info of its contact sensor. */
+  /** HOOK: tap on a device drawn in the plan (a lamp, the badge of a climate unit). Default: its popup
+   *  (more-info with `tiles: native`). */
+  onDeviceTap(id) {
+    if (this._config.tiles !== 'native') this.openDevicePopup(id);
+    else this.openMoreInfo(id);
+  }
+
   onOpeningTap(opening) {
     if (opening.cover && this._config.tiles !== 'native') this.openDevicePopup(opening.cover);
     else if (opening.cover || opening.contact) this.openMoreInfo(opening.cover || opening.contact);
@@ -1133,6 +1210,7 @@ export class Floorplan3DCard extends DeviceTiles(HTMLElement) {
 
   _onPick(hit) {
     if (!hit) { if (this._room) this.selectRoom(null); return; }
+    if (hit.kind === 'device') { this.onDeviceTap(hit.id); return; }
     if (hit.kind === 'room') {
       const room = this._targetRoom(hit.id);
       if (room) this.selectRoom(room.id);

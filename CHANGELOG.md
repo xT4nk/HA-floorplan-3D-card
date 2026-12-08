@@ -2,6 +2,22 @@
 
 What comes next: [ROADMAP.md](ROADMAP.md).
 
+## 0.5.1
+New — lights and air where they are.
+- **Lights with a place**: in `lights`, `{ entity, at: [x, y] }` for a lamp or `{ entity, from, to }` for an
+  LED strip lights a halo on the floor around it, clipped at the room's walls, in the bulb's colour; the
+  brighter the bulb, the wider and brighter the halo. It also draws the lamp (grey when off). `radius` and
+  `height` are optional. Lights without a place still light the whole room.
+- **Climate air**: an air conditioner tints the air from the unit — blue cooling, red heating, teal drying,
+  grey fan — with waves that move out while it works and a faint tint when it has reached the target. A badge
+  over the unit shows the mode and the target. By default the area's climate entities, from the middle of the
+  room; `climate: [{ entity, at, spread: [room ids], reach, height }]` puts the unit where it is and lets the air
+  into the rooms it reaches; `climate: false` turns it off for a room.
+- A tap on the badge of a climate unit, or on a lamp, opens its popup.
+- Room names are lighter and smaller, so they cover less of the plan.
+- Extensions: hooks `getLightSpotState(id)`, `getClimateState(id)` and `onDeviceTap(id)`; scene methods
+  `setLightSpot` and `setClimate`.
+
 ## 0.5.0
 New — the overview of the home, next to the plan. All optional, all in YAML, drawn only in the overview and only
 when something changes.

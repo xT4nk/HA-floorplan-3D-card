@@ -3,8 +3,10 @@
 Your home in 3D, as a [Home Assistant](https://www.home-assistant.io/) Lovelace card, from a few lines of YAML.
 Describe the rooms and where the doors and windows are; the walls are built for you.
 
-- **Live**: lights glow in their room (colour and brightness), roller shutters follow the covers,
-  open windows turn amber, each room shows its temperature and humidity.
+- **Live**: lights glow in their room (colour and brightness), or as a halo around the lamp or along the LED
+  strip when you give them a place; air conditioners tint the air from the unit, with waves while they work
+  (blue cooling, red heating, teal drying, grey fan); roller shutters follow the covers, open windows turn
+  amber, each room shows its temperature and humidity.
 - **Tap a room**: the camera flies in, the other rooms fade out, and a side panel shows that room's Home
   Assistant **area**: temperature, humidity and motion as chips, the rest as native tile cards grouped in
   sections (Lights, Covers, Climate…), with one switch for all the lights of the room.
@@ -108,7 +110,8 @@ How walls are made: every room edge becomes a wall; where two rooms touch, the s
 | `floor` | `wood`, `wood2`, `tile`, `carpet`, `concrete`, `stone`, `dark` or a colour `'#a08060'` |
 | `entities` | Explicit panel list (replaces the area's) |
 | `exclude_entities` | Entities of the area to leave out |
-| `lights` | Lights that make the glow (default: the area's lights) |
+| `lights` | Lights that make the glow (default: the area's lights). An item `{ entity, at: [x, y] }` (a lamp) or `{ entity, from: [x, y], to: [x, y] }` (an LED strip) lights a halo around that place instead, with optional `radius` (cm of light, default 220 for a lamp, 130 for a strip, at full brightness: dimmer is smaller) and `height` (cm over the floor, where the lamp is drawn). See [Lights and climate](#lights-and-climate) |
+| `climate` | Air conditioners and heat pumps of the room. Default: the area's `climate.*` entities, with the air coming from the middle of the room. A list of `{ entity, at: [x, y], spread: [room ids], reach, height }` puts the unit where it is and lets the air into the rooms it reaches (`reach`: cm, default most of the way to the farthest corner); `false` shows none |
 | `temperature` / `humidity` | Sensors for the label; `false` shows none. Default: the sensors chosen for the area in Home Assistant (*Settings → Areas*), else the area's first ones |
 | `walls: false` | No walls (balcony, terrace, open space shown as a floor) |
 | `railing: true` | With `walls: false`: a railing on the edges that do not touch another room |
@@ -126,6 +129,36 @@ How walls are made: every room edge becomes a wall; where two rooms touch, the s
 | `contact` | Binary sensor: glass turns amber when open |
 | `shutter: false` | Hide the roller shutter of a window that has a cover |
 | `name` | Label used by extensions |
+
+### Lights and climate
+A light with a place lights the floor around it, clipped at the walls of its room; the colour and the brightness
+are the bulb's. Lights without a place light the whole room, as before: give a place to a floor lamp or an LED
+strip, not to a ceiling light.
+
+An air conditioner tints the air from where the unit is: a stronger colour near it that fades across the room.
+While it works, waves move out of it; when it has reached the target (`hvac_action: idle`), only a faint tint
+stays. A badge over the unit shows the mode and the target temperature. Off: nothing.
+
+```yaml
+rooms:
+  - id: living
+    area: living_room
+    rect: [0, 300, 457, 364]
+    lights:
+      - entity: light.floor_lamp        # a lamp in a corner
+        at: [24, 324]
+      - entity: light.tv_strip          # a short LED strip on the wall
+        from: [28, 656]
+        to: [56, 656]
+        height: 45
+      - light.ceiling                   # no place: the whole room glows
+    climate:
+      - entity: climate.living_room     # the unit is over the hall door, and blows into the hall and the kitchen
+        at: [595, 338]
+        spread: [hall, kitchen]
+```
+With `prefers-reduced-motion` the waves stay still. The waves need about 25 frames a second while a unit
+works; the rest of the time the card draws only when something changes.
 
 ### Weather sky
 

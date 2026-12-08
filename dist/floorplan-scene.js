@@ -4,11 +4,12 @@
  *
  * Draws the plan produced by floorplan-geometry.js and handles the camera,
  * picking, room focus (other rooms become ghosts) and live overlays (room glow,
- * labels, roller shutters, open windows). It knows nothing about Home Assistant:
+ * labels, roller shutters, open windows, light spots, climate air). It knows nothing about Home Assistant:
  * the card feeds it plain values.
  *
  * Rendering is on demand: a frame is drawn only when something changed, while
- * the camera is flying, or while the optional auto-rotation is running.
+ * the camera is flying, while the optional auto-rotation is running, or (about
+ * 25 frames a second) while a climate's air waves are moving.
  */
 import * as THREE from './three.module.js?v=r128';
 
@@ -34,9 +35,66 @@ function groundHalo() {
   return new THREE.CanvasTexture(c);
 }
 
+/** Climate air: colour [r, g, b] of each mode. Exported for tests. */
+export const AIR = { cool: [70, 170, 255], heat: [255, 92, 58], dry: [60, 200, 175], fan: [190, 205, 220] };
+const AIR_FRAME_MS = 40;      // waves move at ~25 frames a second, not 60: it is enough and spares tablets
+const AIR_WAVE_MS = 2600;     // a wave moves one gap outwards in this time
+
+// light spots and climate air: one plane per room, clipped by the room's shape, lit from a point or a segment
+const SPOT_VERT = `varying vec2 vP;
+void main() { vP = position.xz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`;
+const SPOT_FRAG = `uniform vec3 uColor; uniform vec2 uA; uniform vec2 uB; uniform float uR; uniform float uK;
+uniform float uFill; uniform float uRings; uniform float uTime;
+varying vec2 vP;
+void main() {
+  vec2 ab = uB - uA;
+  float t = clamp(dot(vP - uA, ab) / max(dot(ab, ab), 1e-4), 0.0, 1.0);
+  float d = length(vP - uA - ab * t);
+  float x = clamp(d / uR, 0.0, 1.0);
+  if (uFill < 0.0) {                       // light: additive halo, bright core, soft edge
+    float a = uK * (1.05 * pow(1.0 - x, 1.25) + 0.35 * pow(1.0 - x, 6.0));
+    gl_FragColor = vec4(uColor * a, a);
+    return;
+  }
+  float fill = uK * uFill * (0.14 + 0.56 * pow(1.0 - x, 1.3));
+  float gap = uR / 4.6, s = d / gap - uTime;
+  float r = abs(fract(s) - 0.5) * gap;     // cm to the nearest wave
+  float ring = uRings * uK * (1.0 - smoothstep(1.0, 3.0, r)) * (0.32 - 0.24 * x) * smoothstep(0.0, gap * 0.7, d);
+  float a = clamp(fill + ring, 0.0, 1.0);
+  gl_FragColor = vec4(mix(uColor, vec3(1.0), ring / max(a, 1e-3)), a);
+}`;
+
 const MAX_ROOM_LIGHTS = 12;   // point lights cost shader time on tablets: above this, glow is emissive only
 const GHOST_OPACITY = 0.12;
 const IDLE_RESUME_MS = 45000;
+
+/** Mode icon of a climate badge, drawn around (0, 0) in a ~36 px box (no icon font in a canvas). */
+function drawAirIcon(g, mode) {
+  g.beginPath();
+  if (mode === 'cool') {                     // snowflake: three bars with small branches
+    for (let i = 0; i < 3; i++) {
+      g.save(); g.rotate(i * Math.PI / 3);
+      g.moveTo(0, -17); g.lineTo(0, 17);
+      for (const s of [-1, 1]) { g.moveTo(0, s * 10); g.lineTo(-6, s * 16); g.moveTo(0, s * 10); g.lineTo(6, s * 16); }
+      g.restore();
+    }
+    g.stroke();
+  } else if (mode === 'heat') {              // flame
+    g.moveTo(0, 18); g.bezierCurveTo(-16, 18, -17, 2, -8, -6); g.bezierCurveTo(-6, 0, -3, 2, -1, 1);
+    g.bezierCurveTo(-4, -8, 2, -14, 4, -19); g.bezierCurveTo(8, -10, 16, -4, 15, 6); g.bezierCurveTo(14, 14, 8, 18, 0, 18);
+    g.fill();
+  } else if (mode === 'dry') {               // drop
+    g.moveTo(0, -18); g.bezierCurveTo(6, -8, 14, 0, 14, 7); g.arc(0, 7, 14, 0, Math.PI); g.bezierCurveTo(-14, 0, -6, -8, 0, -18);
+    g.fill();
+  } else {                                   // fan: three blades
+    for (let i = 0; i < 3; i++) {
+      g.save(); g.rotate(i * Math.PI * 2 / 3);
+      g.moveTo(0, 0); g.bezierCurveTo(-12, -6, -8, -19, 0, -18); g.bezierCurveTo(7, -17, 6, -8, 0, 0);
+      g.restore();
+    }
+    g.fill();
+  }
+}
 
 /** Free area of a w×h view once the inset {left, right, top, bottom} (px) is
  *  covered, and the view offset that centres the plan in it. Pure, exported for tests. */
@@ -68,6 +126,9 @@ export class FloorplanScene {
     this._tagged = [];
     this._ghosts = new Map();
     this._disposables = [];
+    this._spots = new Map();      // light spots by key
+    this._airs = new Map();       // climate air by key
+    this._pickables = [];         // lamps and climate badges: a tap opens their device
     this._build();
     this._bindPointer();
     this.invalidate();
@@ -84,6 +145,7 @@ export class FloorplanScene {
   setActive(on) {
     this._active = on;
     if (!on && this._raf) { cancelAnimationFrame(this._raf); this._raf = 0; }
+    if (!on) clearTimeout(this._airTimer);
     if (on) { this._last = 0; this.invalidate(); }
   }
 
@@ -210,6 +272,114 @@ export class FloorplanScene {
     if (o.glass.userData._mat) { o.glass.userData._mat = mat; o.glass.material = this._ghostOf(mat); }
     else o.glass.material = mat;
     this.invalidate();
+  }
+
+  /** Light with a place in the room: a halo on the floor around a point (`at`) or along a strip
+   *  (`from`/`to`), clipped by the rooms it lights, and the lamp itself.
+   *  desc { rooms: [ids], a: [x, y], b?: [x, y], radius, height } (built on the first call, then kept);
+   *  intensity 0..1 (0 = off), color [r, g, b]. */
+  setLightSpot(key, desc, intensity, color) {
+    let o = this._spots.get(key);
+    if (!o) { o = this._makeSpot(desc, true); this._spots.set(key, o); }
+    const k = Math.max(0, Math.min(1, intensity || 0));
+    const c = new THREE.Color(...(color || [255, 179, 92]).map(v => v / 255));
+    o.u.uColor.value.copy(c);
+    o.u.uK.value = k ? 0.35 + 0.65 * k : 0;
+    o.u.uR.value = o.r0 * (0.3 + 0.7 * k);      // brighter = a wider halo
+    o.lamp.material.color.copy(k ? c.clone().lerp(new THREE.Color(0xffffff), 0.45) : new THREE.Color(0x6b6f75));
+    this._focusSpot(o);
+    this.invalidate();
+  }
+
+  /** Climate air: a tint that spreads from the unit, with waves moving out while it works.
+   *  desc { rooms: [ids], a: [x, y], radius, height } (built on the first call, then kept);
+   *  state null (off) or { mode: cool|heat|dry|fan, active: bool, label: '22°' }. */
+  setClimate(key, desc, state) {
+    let o = this._airs.get(key);
+    if (!o && !state) return;                  // built when it first runs
+    if (!o) { o = this._makeSpot(desc, false); this._airs.set(key, o); }
+    const was = o.moving;
+    if (!state || !AIR[state.mode]) {
+      o.u.uK.value = 0; o.moving = false; o.badge.visible = false;
+    } else {
+      o.u.uColor.value.setRGB(...AIR[state.mode].map(v => v / 255));
+      o.u.uK.value = 1;
+      o.u.uFill.value = !state.active ? 0.35 : state.mode === 'fan' ? 0.45 : 1;
+      o.u.uRings.value = state.active ? 1 : 0;
+      o.moving = !!state.active && !this._reduced;
+      const sig = `${state.mode}|${state.label || ''}`;
+      if (o.sig !== sig) { o.sig = sig; this._drawBadge(o, state); }
+    }
+    this._focusSpot(o);
+    if (was !== o.moving) this._airN = [...this._airs.values()].filter(a => a.moving).length;
+    this.invalidate();
+  }
+
+  _makeSpot(desc, light) {
+    const O = this.model.options, a = desc.a, b = desc.b || desc.a;
+    const u = { uColor: { value: new THREE.Color(1, 1, 1) }, uA: { value: new THREE.Vector2(a[0], a[1]) },
+      uB: { value: new THREE.Vector2(b[0], b[1]) }, uR: { value: desc.radius }, uK: { value: 0 },
+      uFill: { value: light ? -1 : 1 }, uRings: { value: 0 }, uTime: { value: 0 } };
+    const mat = this._keep(new THREE.ShaderMaterial({ uniforms: u, vertexShader: SPOT_VERT, fragmentShader: SPOT_FRAG,
+      transparent: true, depthWrite: false, side: THREE.DoubleSide,
+      blending: light ? THREE.AdditiveBlending : THREE.NormalBlending }));
+    const o = { u, meshes: [], rooms: new Set(), moving: false, r0: desc.radius };
+    for (const id of desc.rooms) {
+      const R = this.rooms[id] && this.rooms[id].data; if (!R) continue;
+      o.rooms.add(id); const p = this._parentOf && this._parentOf[id]; if (p) o.rooms.add(p);
+      const geo = this._keep(new THREE.ShapeGeometry(new THREE.Shape(R.poly.map(([x, y]) => new THREE.Vector2(x, y)))));
+      geo.rotateX(Math.PI / 2);                     // shape y → world z, as the floors
+      const m = new THREE.Mesh(geo, mat);
+      m.position.y = O.floor_height + (light ? 0.8 : 0.5);
+      m.renderOrder = light ? 3 : 2;
+      this.world.add(m); o.meshes.push(m);
+    }
+    const y = O.floor_height + (desc.height != null ? desc.height : light ? 80 : O.wall_height - 22);
+    if (light) {
+      const L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      const geo = L > 1 ? new THREE.BoxGeometry(L, 4, 4) : new THREE.SphereGeometry(6, 16, 12);
+      o.lamp = new THREE.Mesh(this._keep(geo), this._keep(new THREE.MeshBasicMaterial({ color: 0x6b6f75 })));
+      o.lamp.position.set((a[0] + b[0]) / 2, y, (a[1] + b[1]) / 2);
+      if (L > 1) o.lamp.rotation.y = -Math.atan2(b[1] - a[1], b[0] - a[0]);
+      o.lamp.userData.entity = desc.entity;
+      this.world.add(o.lamp);
+      this._tag(o.lamp, desc.rooms);
+      this._pickables.push(o.lamp);
+    } else {
+      o.canvas = document.createElement('canvas'); o.canvas.width = 192; o.canvas.height = 96;
+      o.tex = this._keep(new THREE.CanvasTexture(o.canvas));
+      o.badge = new THREE.Sprite(this._keep(new THREE.SpriteMaterial({ map: o.tex, transparent: true, depthTest: false })));
+      o.badge.scale.set(72, 36, 1); o.badge.position.set(a[0], y + 34, a[1]); o.badge.renderOrder = 9;
+      o.badge.visible = false;
+      o.badge.userData.entity = desc.entity;
+      this.world.add(o.badge);
+      this._pickables.push(o.badge);
+    }
+    this._focusSpot(o);
+    return o;
+  }
+
+  /** Badge over a climate unit: mode icon and target temperature. */
+  _drawBadge(o, state) {
+    const g = o.canvas.getContext('2d'), [r, gr, b] = AIR[state.mode];
+    g.clearRect(0, 0, 192, 96);
+    g.fillStyle = `rgba(${r},${gr},${b},${state.active ? 0.95 : 0.6})`;
+    g.strokeStyle = 'rgba(255,255,255,.9)'; g.lineWidth = 5;
+    g.beginPath(); g.moveTo(48, 8); g.lineTo(144, 8); g.arc(144, 48, 40, -Math.PI / 2, Math.PI / 2);
+    g.lineTo(48, 88); g.arc(48, 48, 40, Math.PI / 2, Math.PI * 1.5); g.closePath(); g.fill(); g.stroke();
+    g.save(); g.translate(46, 48); g.strokeStyle = g.fillStyle = '#fff'; g.lineWidth = 5; g.lineCap = 'round';
+    drawAirIcon(g, state.mode); g.restore();
+    g.fillStyle = '#fff'; g.font = '600 38px -apple-system,"Segoe UI",Roboto,sans-serif';
+    g.textAlign = 'left'; g.textBaseline = 'middle';
+    g.fillText(state.label || '', 78, 50, 100);
+    o.tex.needsUpdate = true;
+  }
+
+  _focusSpot(o) {
+    const id = this.focused;
+    o.vis = !id || o.rooms.has(id);
+    for (const m of o.meshes) m.visible = o.vis && o.u.uK.value > 0;   // off: not drawn at all
+    if (o.badge) o.badge.visible = o.vis && o.u.uK.value > 0;
   }
 
   /** Zooms on a room (others become ghosts); null goes back to the overview. */
@@ -409,13 +579,13 @@ export class FloorplanScene {
     ctx.clearRect(0, 0, cv.width, cv.height);
     ctx.textAlign = 'center';
     ctx.shadowColor = 'rgba(0,0,0,.85)'; ctx.shadowBlur = 10;
-    ctx.font = '600 34px -apple-system, "Segoe UI", Roboto, sans-serif';
+    ctx.font = '400 26px -apple-system, "Segoe UI", Roboto, sans-serif';
     ctx.fillStyle = T.label;
-    ctx.fillText(room.name, 160, room.sub ? 56 : 72, 310);
+    ctx.fillText(room.name, 160, room.sub ? 60 : 72, 310);
     if (room.sub) {
-      ctx.font = '400 26px -apple-system, "Segoe UI", Roboto, sans-serif';
+      ctx.font = '400 21px -apple-system, "Segoe UI", Roboto, sans-serif';
       ctx.fillStyle = T.sub;
-      ctx.fillText(room.sub, 160, 96, 310);
+      ctx.fillText(room.sub, 160, 92, 310);
     }
     room.tex.needsUpdate = true;
   }
@@ -520,6 +690,8 @@ export class FloorplanScene {
       if (r.lamp) r.lamp.visible = vis;
       if (r.label) r.label.visible = vis;
     }
+    for (const o of this._spots.values()) this._focusSpot(o);
+    for (const o of this._airs.values()) this._focusSpot(o);
     this.invalidate();
   }
 
@@ -569,9 +741,14 @@ export class FloorplanScene {
     const flying = this._stepFly(now);
     const rotating = !flying && this._rotating(now);
     if (rotating) { this._theta += dt * 0.000045; this._updateCamera(); }
+    if (this._airN) for (const o of this._airs.values()) if (o.moving) o.u.uTime.value = (now / AIR_WAVE_MS) % 1000;
     this.renderer.render(this.scene, this.camera);
     if (flying || rotating) this.invalidate();
     else {
+      if (this._airN) {                      // air waves: the next frame a little later, not at once
+        clearTimeout(this._airTimer);
+        this._airTimer = setTimeout(() => this.invalidate(), AIR_FRAME_MS);
+      }
       this._last = 0;
       // auto-rotation paused by the user: wake up when the idle time is over
       if (this.opts.autoRotate && !this.focused && !this._reduced && now < this._idleUntil) {
@@ -653,6 +830,13 @@ export class FloorplanScene {
     const rect = this.canvas.getBoundingClientRect();
     this._ndc.set(((px - rect.left) / rect.width) * 2 - 1, -((py - rect.top) / rect.height) * 2 + 1);
     this._ray.setFromCamera(this._ndc, this.camera);
+    // badges are drawn over everything: they win; a lamp wins when it is in front
+    const dev = this._ray.intersectObjects(this._pickables.filter(m => m.visible && (!m.isSprite || m.material.opacity > 0)))
+      .sort((a, b) => (b.object.isSprite - a.object.isSprite) || a.distance - b.distance)[0];
+    if (dev && (dev.object.isSprite || !this.focused || dev.object.userData.rooms.has(this.focused))) {
+      this.opts.onPick({ kind: 'device', id: dev.object.userData.entity });
+      return;
+    }
     const hitO = this._ray.intersectObjects(this._openingMeshes)[0];
     const hitF = this._ray.intersectObjects(this._floorMeshes)[0];
     let hit = null;
