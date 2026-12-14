@@ -948,6 +948,17 @@ test('active devices: climate on, vacuum cleaning, media playing; cover idle and
   assert.equal(el._activeDevices().find(d => d.id === 'media_player.tv').label, 'Film');
 });
 
+test('active devices: an entity without its own area counts in its device\'s area', () => {
+  const el = mount();
+  const h = fakeHass({ states: [st('vacuum.rob', 'cleaning', { friendly_name: 'Robot' }),
+    st('media_player.far', 'playing', { friendly_name: 'Far' })] });
+  h.devices = { d1: { id: 'd1', area_id: 'living_room' }, d2: { id: 'd2', area_id: 'garage' } };
+  h.entities['vacuum.rob'] = { entity_id: 'vacuum.rob', area_id: null, device_id: 'd1' };
+  h.entities['media_player.far'] = { entity_id: 'media_player.far', device_id: 'd2' };
+  el.hass = h;
+  assert.deepEqual(el._activeDevices().map(d => d.id), ['vacuum.rob']);
+});
+
 test('active devices: the `active` option adds entities; active:false turns them off', () => {
   const el = mount(Floorplan3DCard, { active: ['switch.boiler'] });
   const h = fakeHass({ states: [st('switch.boiler', 'on', { friendly_name: 'Boiler' })] });

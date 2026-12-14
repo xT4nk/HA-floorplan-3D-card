@@ -35,8 +35,13 @@ Describe the rooms and where the doors and windows are; the walls are built for 
 ![Vacuum popup — the X20+ Vacuum Card in the robot's popup](docs/screenshot-vacuum.png)
 
 ## Installation
-**HACS** (custom repository): HACS → ⋮ → *Custom repositories* → this repository's URL, type *Dashboard* →
-install *Floorplan 3D Card* → reload the browser.
+**HACS** (recommended): open HACS (on Home Assistant 2026.11 and later, the *Marketplace*), search for
+*Floorplan 3D Card*, install it, then reload the browser. Or open it in HACS directly:
+
+[![Open in HACS](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=xT4nk&repository=HA-floorplan-3D-card&category=plugin)
+
+**HACS, custom repository** (if the search does not find it): HACS → ⋮ → *Custom repositories* →
+this repository's URL, type *Dashboard* → install *Floorplan 3D Card* → reload the browser.
 
 **Manual**: copy the whole `dist/` folder to `/config/www/floorplan-3d-card/`, then
 *Settings → Dashboards → ⋮ → Resources → Add*: URL `/local/floorplan-3d-card/floorplan-3d-card.js`,

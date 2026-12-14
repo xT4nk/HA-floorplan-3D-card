@@ -2,6 +2,12 @@
 
 What comes next: [ROADMAP.md](ROADMAP.md).
 
+## 0.5.2
+- **Overview chips**: a climate, vacuum, media player or cover now shows up when its area comes from its device
+  (as for most entities), not only when the area is set on the entity itself.
+- README: Floorplan 3D Card is in the default HACS catalog — install it by searching in HACS; the custom
+  repository route stays as the fallback.
+
 ## 0.5.1
 New — lights and air where they are.
 - **Lights with a place**: in `lights`, `{ entity, at: [x, y] }` for a lamp or `{ entity, from, to }` for an

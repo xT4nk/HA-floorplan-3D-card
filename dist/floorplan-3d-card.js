@@ -21,14 +21,18 @@
  * modules after an update (HACS versions only this file's URL). Bump VERSION
  * and every ?v= together; tests/release.test.mjs checks it.
  */
-import { normalizeConfig, buildPlan } from './floorplan-geometry.js?v=0.5.1';
-import { FloorplanScene, THREE } from './floorplan-scene.js?v=0.5.1';
-import { DEMO_PLAN } from './floorplan-demo.js?v=0.5.1';
-import { DeviceTiles, DEVICE_CSS, DEVICE_TEXT } from './floorplan-devices.js?v=0.5.1';
-import { Sky, skyPhase, isNightAt, weatherIcon, WEATHER_CSS, HOME_SVG } from './floorplan-sky.js?v=0.5.1';
+import { normalizeConfig, buildPlan } from './floorplan-geometry.js?v=0.5.2';
+import { FloorplanScene, THREE } from './floorplan-scene.js?v=0.5.2';
+import { DEMO_PLAN } from './floorplan-demo.js?v=0.5.2';
+import { DeviceTiles, DEVICE_CSS, DEVICE_TEXT } from './floorplan-devices.js?v=0.5.2';
+import { Sky, skyPhase, isNightAt, weatherIcon, WEATHER_CSS, HOME_SVG } from './floorplan-sky.js?v=0.5.2';
 
 export { THREE, FloorplanScene, normalizeConfig, buildPlan, DeviceTiles, DEVICE_CSS, DEVICE_TEXT };
-export const VERSION = '0.5.1';
+export const VERSION = '0.5.2';
+
+/** Area of a registry entry: its own, else its device's (most entities inherit it from the device). */
+const entityArea = (ent, devices) =>
+  (ent && (ent.area_id || (ent.device_id && devices[ent.device_id] ? devices[ent.device_id].area_id : null))) || null;
 
 const DOMAIN_ORDER = ['light', 'climate', 'cover', 'fan', 'media_player', 'switch', 'vacuum', 'lock',
   'humidifier', 'water_heater', 'sensor', 'binary_sensor', 'camera', 'scene', 'script', 'button'];
@@ -662,8 +666,7 @@ export class Floorplan3DCard extends DeviceTiles(HTMLElement) {
       const devices = hass.devices || {}, ids = [];
       for (const [id, ent] of Object.entries(hass.entities)) {
         if (ex.has(id) || ent.hidden || ent.entity_category) continue;
-        const area = ent.area_id || (ent.device_id && devices[ent.device_id] ? devices[ent.device_id].area_id : null);
-        if (area === room.area) ids.push(id);
+        if (entityArea(ent, devices) === room.area) ids.push(id);
       }
       c = { ids, out: [], set: new Set() };
       this._areaCache.set(key, c);
@@ -869,9 +872,10 @@ export class Floorplan3DCard extends DeviceTiles(HTMLElement) {
       const act = this.getActiveInfo(id, st, generic);
       if (act) { seen.add(id); out.push({ id, ...act }); }
     };
+    const devices = hass.devices || {};
     for (const id in (hass.entities || {})) {
-      const e = hass.entities[id];
-      if (e && e.area_id && areas.has(e.area_id)) add(id, false);   // auto: only climate/vacuum/media/cover
+      const area = entityArea(hass.entities[id], devices);   // the entity's own area, else its device's
+      if (area && areas.has(area)) add(id, false);              // auto: only climate/vacuum/media/cover
     }
     for (const id of extra) add(id, true);                          // listed in `active`: any "on"/"running" device
     return out;
