@@ -17,7 +17,7 @@
   <h3 style="margin:4px 0">Floorplan 3D Card — preview without Home Assistant</h3>
   <div>Serve the repo root (<code>python3 -m http.server</code>) and open <code>/examples/preview.html</code>.
     Query: <code>?room=living</code>, <code>?popup=light.living_room</code>, <code>?theme=light</code>, <code>?rotate=1</code>,
-    <code>?height=700px</code>, <code>?bare=1</code>. Icons come from <code>@mdi/js</code> on a CDN (inside Home Assistant the card uses HA's own).</div>
+    <code>?height=700px</code>, <code>?bare=1</code>, <code>?evening=1</code> (after sunset: the floor lamp, the LED strip and the air conditioners on, the ceiling light off). Icons come from <code>@mdi/js</code> on a CDN (inside Home Assistant the card uses HA's own).</div>
   <div class="bar" id="bar"></div>
   <floorplan-3d-card id="card"></floorplan-3d-card>
   <div id="log"></div>
@@ -53,6 +53,7 @@ await import('../dist/floorplan-3d-card.js');
 const { DEMO_PLAN } = await import('../dist/floorplan-demo.js');
 
 const q = new URLSearchParams(location.search);
+const evening = q.get('evening') === '1';
 const log = m => { const el = document.getElementById('log'); el.textContent = `${m}\n` + el.textContent; };
 
 // ---- fake Home Assistant: areas, registries and states for the demo apartment
@@ -67,9 +68,9 @@ const ART = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w
 const st = (state, attributes = {}) => ({ state, attributes, last_changed: new Date().toISOString() });
 const states = {
   // what each light can do (supported_color_modes) decides the controls of its tile and popup
-  'light.living_room':   st('on',  { friendly_name: 'Ceiling light', brightness: 200, color_mode: 'hs', hs_color: [31, 53],
+  'light.living_room':   st(evening ? 'off' : 'on',  { friendly_name: 'Ceiling light', brightness: 200, color_mode: 'hs', hs_color: [31, 53],
     rgb_color: [255, 190, 120], supported_color_modes: ['color_temp', 'hs'], min_color_temp_kelvin: 2200, max_color_temp_kelvin: 6500 }),
-  'light.floor_lamp':    st('off', { friendly_name: 'Floor lamp', supported_color_modes: ['color_temp'],
+  'light.floor_lamp':    st(evening ? 'on' : 'off', { brightness: 210, rgb_color: [255, 168, 88], color_mode: 'color_temp', color_temp_kelvin: 2400, friendly_name: 'Floor lamp', supported_color_modes: ['color_temp'],
     min_color_temp_kelvin: 2200, max_color_temp_kelvin: 4000 }),
   'light.kitchen':       st('off', { friendly_name: 'Kitchen light', supported_color_modes: ['brightness'] }),
   'light.bedroom':       st('on',  { friendly_name: 'Bedside lamp', brightness: 90, color_mode: 'hs', hs_color: [220, 53],
@@ -82,11 +83,16 @@ const states = {
   'binary_sensor.kitchen_window': st('on', { friendly_name: 'Kitchen window', device_class: 'window' }),
   'sensor.living_temperature':  st('21.4', { friendly_name: 'Temperature', device_class: 'temperature', unit_of_measurement: '°C' }),
   'sensor.living_humidity':     st('48',   { friendly_name: 'Humidity', device_class: 'humidity', unit_of_measurement: '%' }),
-  'sun.sun':                 st('above_horizon', { elevation: 42, azimuth: 180, rising: false }),
+  'sun.sun':                 evening ? st('below_horizon', { elevation: -14, azimuth: 280, rising: false })
+                                     : st('above_horizon', { elevation: 42, azimuth: 180, rising: false }),
+  'light.hall_strip':        st(evening ? 'on' : 'off', { friendly_name: 'Hall LED strip', brightness: 170, rgb_color: [255, 196, 140],
+    color_mode: 'hs', hs_color: [28, 45], supported_color_modes: ['hs'] }),
+  'climate.bedroom':         st(evening ? 'heat' : 'off', { friendly_name: 'Bedroom heat pump', temperature: 21, current_temperature: 19.4,
+    hvac_action: evening ? 'heating' : undefined, min_temp: 16, max_temp: 30, hvac_modes: ['off', 'heat', 'cool', 'dry', 'fan_only'] }),
   'weather.home':            st('partlycloudy', { friendly_name: 'Home', temperature: 11, temperature_unit: '°C' }),
   'sensor.bedroom_temperature': st('19.8', { friendly_name: 'Temperature', device_class: 'temperature', unit_of_measurement: '°C' }),
   'sensor.office_temperature':  st('22.6', { friendly_name: 'Temperature', device_class: 'temperature', unit_of_measurement: '°C' }),
-  'climate.living_room': st('cool', { friendly_name: 'Air conditioner', temperature: 24, current_temperature: 25.6,
+  'climate.living_room': st('cool', { friendly_name: 'Air conditioner', temperature: 24, current_temperature: 25.6, hvac_action: evening ? 'cooling' : 'idle',
     current_humidity: 55, min_temp: 16, max_temp: 30, hvac_modes: ['off', 'auto', 'cool', 'dry', 'fan_only', 'heat'],
     fan_modes: ['auto', 'low', 'medium', 'high'], fan_mode: 'auto', swing_modes: ['off', 'vertical'], swing_mode: 'off' }),
   // what each player can do (supported_features) decides the buttons of its tile and popup
@@ -112,6 +118,7 @@ const where = {
   'cover.balcony': 'living_room', 'sensor.living_temperature': 'living_room', 'sensor.living_humidity': 'living_room',
   'climate.living_room': 'living_room', 'media_player.tv': 'living_room', 'media_player.office_speaker': 'office',
   'light.kitchen': 'kitchen', 'binary_sensor.kitchen_window': 'kitchen', 'switch.dishwasher': 'kitchen',
+  'light.hall_strip': 'hallway', 'climate.bedroom': 'bedroom',
   'light.bedroom': 'bedroom', 'cover.bedroom': 'bedroom', 'sensor.bedroom_temperature': 'bedroom',
   'light.office': 'office', 'cover.office': 'office', 'sensor.office_temperature': 'office',
   'fan.bathroom': 'bathroom', 'vacuum.robot': 'hallway',
@@ -162,9 +169,18 @@ let hass = {
 };
 let todo = [{ uid: '1', summary: 'Milk', status: 'needs_action' }, { uid: '2', summary: 'Bread', status: 'needs_action' },
   { uid: '3', summary: 'Coffee', status: 'needs_action' }];
+// lights and climate units with a place (0.5.1): a lamp in a corner, an LED strip, the units on their walls
+function withPlaces(plan) {
+  const p = JSON.parse(JSON.stringify(plan)), room = id => p.rooms.find(r => r.id === id);
+  room('living').lights = ['light.living_room', { entity: 'light.floor_lamp', at: [494, 26] }];
+  room('living').climate = [{ entity: 'climate.living_room', at: [80, 8] }];
+  room('hall').lights = [{ entity: 'light.hall_strip', from: [545, 268], to: [800, 268], height: 15 }];
+  room('bedroom').climate = [{ entity: 'climate.bedroom', at: [370, 560] }];
+  return p;
+}
 const card = document.getElementById('card');
 card.setConfig({ type: 'custom:floorplan-3d-card', height: q.get('height') || '600px',
-  theme: q.get('theme') || 'auto', auto_rotate: q.get('rotate') === '1', ...DEMO_PLAN,
+  theme: q.get('theme') || 'auto', auto_rotate: q.get('rotate') === '1', ...withPlaces(DEMO_PLAN),
   weather: 'weather.home', indoor: { temperature: 'sensor.living_temperature', humidity: 'sensor.living_humidity' },
   power: { entity: 'sensor.home_power', max: 3000, warn: 0.8, devices: ['sensor.oven_power', 'sensor.dishwasher_power'],
     switch: 'input_boolean.load_shedding' },
@@ -183,6 +199,10 @@ const buttons = {
   'Living light': () => toggle('light.living_room'),
   'Kitchen light': () => toggle('light.kitchen'),
   'Office light': () => toggle('light.office'),
+  'Floor lamp': () => toggle('light.floor_lamp'),
+  'AC mode': () => { const m = ['cool', 'heat', 'dry', 'fan_only', 'off'], c = hass.states['climate.living_room'].state;
+    const n = m[(m.indexOf(c) + 1) % m.length];
+    push('climate.living_room', n, { hvac_action: { cool: 'cooling', heat: 'heating', dry: 'drying', fan_only: 'fan', off: 'off' }[n] }); },
   'Kitchen window': () => toggle('binary_sensor.kitchen_window'),
   'Bedroom shutter': () => { const c = hass.states['cover.bedroom'].attributes.current_position ? 0 : 100;
     push('cover.bedroom', c ? 'open' : 'closed', { current_position: c }); },

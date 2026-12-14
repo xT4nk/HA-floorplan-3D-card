@@ -26,6 +26,7 @@ Describe the rooms and where the doors and windows are; the walls are built for 
 
 
 ![Overview](docs/screenshot.png)
+![Evening — a floor lamp and an LED strip with their halo, air conditioners cooling and heating](docs/screenshot-evening.png)
 ![Room](docs/screenshot-room.png)
 ![Light popup](docs/screenshot-light.png)
 ![Shutter popup](docs/screenshot-cover.png)
