@@ -75,3 +75,23 @@ test('overview framing: the home fills the free area (95% of its tighter side), 
     assert.ok(worst > 0.9, `${W}x${H}: only ${worst} of the free area used`);   // and not framed loosely
   }
 });
+
+test('wheel zoom follows the distance scrolled, not the number of events', () => {
+  const canvas = { _ls: {}, addEventListener(t, f) { this._ls[t] = f; }, removeEventListener() {} };
+  const S = Object.assign(Object.create(P), { canvas, _radius: 1000, opts: {}, _updateCamera() {}, invalidate() { this.n = (this.n || 0) + 1; },
+    renderer: { shadowMap: {} } });
+  S._bindPointer();
+  clearTimeout(S._idleTimer);
+  const wheel = (deltaY, deltaMode = 0) => canvas._ls.wheel({ deltaY, deltaMode, preventDefault() {} });
+  for (let i = 0; i < 30; i++) wheel(2);                    // trackpad: 60 px in 30 small events
+  assert.ok(S._radius > 1080 && S._radius < 1110, `trackpad: ${S._radius}`);
+  S._radius = 1000; wheel(100);                             // one mouse notch
+  assert.ok(S._radius > 1080 && S._radius < 1110, `notch: ${S._radius}`);
+  S._radius = 1000; wheel(3, 1);                            // Firefox: three lines
+  assert.ok(S._radius > 1080 && S._radius < 1110, `lines: ${S._radius}`);
+  clearTimeout(S._idleTimer);
+  // the context comes back after a standby: draw the plan again
+  S.n = 0; canvas._ls.webglcontextrestored();
+  assert.equal(S.n, 1);
+  assert.equal(S.renderer.shadowMap.needsUpdate, true);
+});

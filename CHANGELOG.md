@@ -2,6 +2,24 @@
 
 What comes next: [ROADMAP.md](ROADMAP.md).
 
+## 0.5.3
+Changed
+- **A sharper weather sky.** Clouds are drawn from fractal noise lit from above — bright tops, shaded bellies, a
+  far and a near layer that drift at different speeds — instead of blurred blobs; every condition has its own:
+  thin cirrus, broken white clouds, overcast, rain, storm, snow. Fog comes in drifting banks. Rain, snow and hail
+  fall at three depths. Lightning is a bolt that lights up the clouds around it, no longer the whole sky. The sun
+  has a disc and a soft lens flare, stars have sizes and colours, and gradients no longer show bands.
+  The clouds are drawn once and only slide afterwards: two layers to move instead of up to eleven.
+
+Fixed
+- **The plan comes back after a standby**: when the browser takes the WebGL context away and gives it back, the
+  card draws again at once; before, it stayed empty until something changed in the home.
+- **Cards that left the page free their WebGL context** (after 30 seconds, so moving a card around stays instant).
+  Before, after opening many views the browser dropped the oldest 3D card.
+- **Zoom with a trackpad** follows the distance scrolled; it used to jump to the nearest or farthest distance.
+- **Shopping list**: what you are typing is no longer lost when the list changes meanwhile.
+- **Weather hours** follow the 12/24-hour format chosen in the user's profile.
+
 ## 0.5.2
 - **Overview chips**: a climate, vacuum, media player or cover now shows up when its area comes from its device
   (as for most entities), not only when the area is set on the entity itself.

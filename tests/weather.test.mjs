@@ -6,7 +6,7 @@ import { install } from './helpers/dom.mjs';
 install();
 console.info = () => {};
 const { Floorplan3DCard } = await import('../dist/floorplan-3d-card.js');
-const { skyPhase, isNightAt, weatherIcon, CONDITIONS, ALIASES } = await import('../dist/floorplan-sky.js');
+const { skyPhase, isNightAt, weatherIcon, CONDITIONS, ALIASES, noise } = await import('../dist/floorplan-sky.js');
 const { DEMO_PLAN } = await import('../dist/floorplan-demo.js');
 
 const H = 3600e3, NOW = Date.now();
@@ -101,7 +101,7 @@ test('unavailable weather: plain sun sky, no facts; disconnect unsubscribes', ()
   const el = mount({}, hass);
   assert.equal(wx(el).innerHTML, '');
   assert.equal(el._sky.state.condition, null);
-  assert.equal(el._sky.state.C.clouds, 0);
+  assert.equal(el._sky.state.C.cloud, null);
   el.disconnectedCallback();
   return new Promise(r => setTimeout(r, 0)).then(() => assert.ok(hass.subs.every(s => s.un)));
 });
@@ -160,4 +160,29 @@ test('weather facts: an update that changes nothing they read does no work', () 
   el.hass = { ...h, states: { ...h.states, 'weather.home': { state: 'sunny', attributes: { temperature: 18 } } } };
   assert.ok(reads > 0);
   assert.ok(box.innerHTML.includes('18°'));
+});
+
+test('hours follow the 12/24 h choice of the profile, not only the language', () => {
+  const hours = time_format => {
+    const hass = fakeHass();
+    hass.locale = { language: 'en', time_format };
+    const el = mount({}, hass);
+    hass.subs[0].cb({ forecast: hourly(30, 'cloudy') });
+    return wx(el).querySelector('.hrs').textContent;
+  };
+  assert.match(hours('language'), /(AM|PM)/);
+  assert.match(hours('12'), /(AM|PM)/);
+  assert.doesNotMatch(hours('24'), /(AM|PM)/);
+});
+
+test('cloud noise: within 0..1, always the same, no seam where the strip repeats', () => {
+  const W = 256, H = 64, n = noise(W, H, 4, 4, 6, 9);
+  assert.ok(n.every(v => v >= 0 && v <= 1));
+  assert.deepEqual(n, noise(W, H, 4, 4, 6, 9));
+  let seam = 0, inside = 0;
+  for (let y = 0; y < H; y++) {
+    seam = Math.max(seam, Math.abs(n[y * W] - n[y * W + W - 1]));
+    for (let x = 1; x < W; x++) inside = Math.max(inside, Math.abs(n[y * W + x] - n[y * W + x - 1]));
+  }
+  assert.ok(seam <= inside, `seam ${seam} vs ${inside}`);      // the last column continues into the first
 });

@@ -21,14 +21,14 @@
  * modules after an update (HACS versions only this file's URL). Bump VERSION
  * and every ?v= together; tests/release.test.mjs checks it.
  */
-import { normalizeConfig, buildPlan } from './floorplan-geometry.js?v=0.5.2';
-import { FloorplanScene, THREE } from './floorplan-scene.js?v=0.5.2';
-import { DEMO_PLAN } from './floorplan-demo.js?v=0.5.2';
-import { DeviceTiles, DEVICE_CSS, DEVICE_TEXT } from './floorplan-devices.js?v=0.5.2';
-import { Sky, skyPhase, isNightAt, weatherIcon, WEATHER_CSS, HOME_SVG } from './floorplan-sky.js?v=0.5.2';
+import { normalizeConfig, buildPlan } from './floorplan-geometry.js?v=0.5.3';
+import { FloorplanScene, THREE } from './floorplan-scene.js?v=0.5.3';
+import { DEMO_PLAN } from './floorplan-demo.js?v=0.5.3';
+import { DeviceTiles, DEVICE_CSS, DEVICE_TEXT } from './floorplan-devices.js?v=0.5.3';
+import { Sky, skyPhase, isNightAt, weatherIcon, WEATHER_CSS, HOME_SVG } from './floorplan-sky.js?v=0.5.3';
 
 export { THREE, FloorplanScene, normalizeConfig, buildPlan, DeviceTiles, DEVICE_CSS, DEVICE_TEXT };
-export const VERSION = '0.5.2';
+export const VERSION = '0.5.3';
 
 /** Area of a registry entry: its own, else its device's (most entities inherit it from the device). */
 const entityArea = (ent, devices) =>
@@ -69,6 +69,7 @@ const WX_RETRY = 60e3;   // ms before subscribing to the forecast again after a 
 const WIDE_DOMAINS = new Set(['cover', 'climate', 'vacuum']);
 const ON_STATES = new Set(['on', 'open', 'opening', 'playing', 'cleaning', 'returning',
   'heat', 'cool', 'heat_cool', 'auto', 'fan_only', 'dry', 'unlocked']);
+const FREE_MS = 30000;          // a detached card frees its WebGL context after this
 const MOBILE_W = 640;
 
 const CSS = `
@@ -339,6 +340,7 @@ export class Floorplan3DCard extends DeviceTiles(HTMLElement) {
   getGridOptions() { return { columns: 'full', rows: 8, min_rows: 5 }; }
 
   connectedCallback() {
+    clearTimeout(this._freeT);
     if (this._config && !this._scene) this._mount();
     else if (this._scene) {
       this._scene.setActive(!document.hidden);
@@ -349,7 +351,10 @@ export class Floorplan3DCard extends DeviceTiles(HTMLElement) {
   }
 
   disconnectedCallback() {
-    // keep the scene (Lovelace often detaches and re-attaches cards), stop drawing
+    // keep the scene for a while (Lovelace often detaches and re-attaches cards), stop drawing;
+    // then give the WebGL context back: browsers keep about 16 and drop the oldest one
+    clearTimeout(this._freeT);
+    this._freeT = setTimeout(() => { if (!this.isConnected && this._scene) this._teardownScene(); }, FREE_MS);
     if (this._scene) this._scene.setActive(false);
     if (this._sky) this._sky.setActive(false);
     this._wxUnsubscribe();
@@ -604,9 +609,11 @@ export class Floorplan3DCard extends DeviceTiles(HTMLElement) {
       return;
     }
     const lang = (hass.locale && hass.locale.language) || hass.language || 'en';
-    if (!this._wxFmt || this._wxFmt.lang !== lang) this._wxFmt = { lang,
+    // the 12/24 h choice of the user's profile wins over the habit of the language
+    const tf = hass.locale && hass.locale.time_format, cycle = tf === '24' ? 'h23' : tf === '12' ? 'h12' : undefined;
+    if (!this._wxFmt || this._wxFmt.lang !== lang || this._wxFmt.cycle !== cycle) this._wxFmt = { lang, cycle,
       n0: new Intl.NumberFormat(lang, { maximumFractionDigits: 0 }), n1: new Intl.NumberFormat(lang, { maximumFractionDigits: 1 }),
-      hour: new Intl.DateTimeFormat(lang, { hour: 'numeric' }) };
+      hour: new Intl.DateTimeFormat(lang, { hour: 'numeric', ...(cycle && { hourCycle: cycle }) }) };
     const F = this._wxFmt, num = (v, d = 0) => (d ? F.n1 : F.n0).format(v);
     const deg = v => `${num(Math.round(v))}°`;
     const now = Date.now(), fc = this._fc || {};
@@ -1028,13 +1035,31 @@ export class Floorplan3DCard extends DeviceTiles(HTMLElement) {
     el._tSig = sig;
     const name = (st && st.attributes.friendly_name) || T('shopping');
     const prev = items && items.length ? items.map(i => i.summary).join(', ') : T('nothing_to_buy');
+    const tag = count > 0 ? `<span class="fpo-shtag">${count}</span>` : '';
+    const rows = items ? (items.length ? items.map(i => `<div class="fpo-shitem"><span class="fpo-shnm">${this._ovEsc(i.summary)}</span><ha-icon class="fpo-shdel" icon="mdi:close" data-sum="${this._ovEsc(i.uid || i.summary)}"></ha-icon></div>`).join('') : `<div class="fpo-shempty">${this._ovEsc(T('empty_list'))}</div>`) : `<div class="fpo-shempty">…</div>`;
+    const bindRows = () => el.querySelectorAll('.fpo-shdel').forEach(d => d.onclick = e => {
+      e.stopPropagation();
+      this._dtSvc('todo', 'remove_item', { entity_id: cfg.entity, item: d.dataset.sum });
+      setTimeout(() => this._ovFetchTodo(), 400);
+    });
+    // open and still open: keep the field (what is being typed, the focus, the phone's keyboard), renew the rest
+    const box = expanded && el.querySelector('.fpo-shop.expanded .fpo-shrows');
+    if (box) {
+      const old = el.querySelector('.fpo-shtag'), chev = el.querySelector('.fpo-shchev');
+      if (old) old.remove();
+      if (tag) chev.insertAdjacentHTML('beforebegin', tag);
+      el.querySelector('.fpo-shprev').textContent = prev;
+      box.innerHTML = rows;
+      bindRows();
+      return;
+    }
     el.innerHTML = `<div class="fpo-shop${expanded ? ' expanded' : ''}">
       <div class="fpo-shtop"><ha-icon class="fpo-cart" icon="mdi:cart"></ha-icon><span class="fpo-shtl">${this._ovEsc(name)}</span>`
-      + `${count > 0 ? `<span class="fpo-shtag">${count}</span>` : ''}<ha-icon class="fpo-shchev" icon="mdi:chevron-down"></ha-icon></div>
+      + `${tag}<ha-icon class="fpo-shchev" icon="mdi:chevron-down"></ha-icon></div>
       <div class="fpo-shprev">${this._ovEsc(prev)}</div>
       <div class="fpo-shbody">
         <div class="fpo-shadd"><input type="text" placeholder="${this._ovEsc(T('add_item'))}"><button>+</button></div>`
-      + `${items ? (items.length ? items.map(i => `<div class="fpo-shitem"><span class="fpo-shnm">${this._ovEsc(i.summary)}</span><ha-icon class="fpo-shdel" icon="mdi:close" data-sum="${this._ovEsc(i.uid || i.summary)}"></ha-icon></div>`).join('') : `<div class="fpo-shempty">${this._ovEsc(T('empty_list'))}</div>`) : `<div class="fpo-shempty">…</div>`}
+      + `<div class="fpo-shrows">${rows}</div>
       </div></div>`;
     el.querySelector('.fpo-shtop').onclick = () => {
       this._ovTodoOpen = !this._ovTodoOpen;
@@ -1048,11 +1073,7 @@ export class Floorplan3DCard extends DeviceTiles(HTMLElement) {
       inp.onkeydown = e => { if (e.key === 'Enter') { e.stopPropagation(); add(); } };
       inp.onclick = e => e.stopPropagation();
     }
-    el.querySelectorAll('.fpo-shdel').forEach(d => d.onclick = e => {
-      e.stopPropagation();
-      this._dtSvc('todo', 'remove_item', { entity_id: cfg.entity, item: d.dataset.sum });
-      setTimeout(() => this._ovFetchTodo(), 400);
-    });
+    bindRows();
   }
 
   _ovRenderActive(list = this._activeDevices()) {

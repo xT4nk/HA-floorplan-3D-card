@@ -1222,3 +1222,45 @@ test('tap on a device in the plan (lamp, climate badge) opens its popup; more-in
   el._onPick({ kind: 'device', id: 'light.lamp' });
   assert.deepEqual(opened, [['popup', 'climate.x'], ['more-info', 'light.lamp']]);
 });
+
+test('a detached card frees its scene after 30 s, not before; back in the page it is built again', t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const el = mount();
+  el.hass = fakeHass();
+  const first = el._scene;
+  el.remove(); el.disconnectedCallback();
+  t.mock.timers.tick(20000);
+  assert.equal(el._scene, first);                           // Lovelace moves cards around: still there
+  document.body.appendChild(el); el.connectedCallback();
+  t.mock.timers.tick(60000);
+  assert.equal(el._scene, first);                           // attached again in time: kept
+  el.remove(); el.disconnectedCallback();
+  t.mock.timers.tick(31000);
+  assert.equal(el._scene, null);
+  document.body.appendChild(el); el.connectedCallback();
+  assert.ok(el._scene && el._scene !== first);
+});
+
+test('shopping: the list renews around the field, what is being typed stays', async () => {
+  const el = mount(Floorplan3DCard, { todo: { entity: 'todo.fpo-shopping' } });
+  let items = [{ uid: 'a1', summary: 'Milk', status: 'needs_action' }];
+  const h = ovHass([st('todo.fpo-shopping', '1', { friendly_name: 'Shopping' })], m => m.type === 'todo/item/list' ? { items } : {});
+  el.hass = h;
+  await tick(); await tick();
+  const t = sr(el).getElementById('fp-todo');
+  t.querySelector('.fpo-shtop').click();
+  await tick(); await tick();
+  const inp = t.querySelector('.fpo-shadd input');
+  inp.value = 'Choco';
+  items = [...items, { uid: 'b2', summary: 'Eggs', status: 'needs_action' }];
+  h.states['todo.fpo-shopping'] = { entity_id: 'todo.fpo-shopping', state: '2', attributes: { friendly_name: 'Shopping' } };
+  el.hass = { ...h };
+  await tick(); await tick();
+  assert.equal(t.querySelector('.fpo-shadd input'), inp);   // the same field: focus and phone keyboard too
+  assert.equal(inp.value, 'Choco');
+  assert.equal(t.querySelectorAll('.fpo-shitem').length, 2);
+  assert.equal(t.querySelector('.fpo-shtag').innerHTML, '2');
+  assert.equal(t.querySelectorAll('.fpo-shtag').length, 1);
+  t.querySelectorAll('.fpo-shdel')[1].click();
+  assert.deepEqual(h.calls.pop(), ['todo', 'remove_item', { entity_id: 'todo.fpo-shopping', item: 'b2' }]);
+});

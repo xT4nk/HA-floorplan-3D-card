@@ -816,10 +816,15 @@ export class FloorplanScene {
       on('wheel', e => {
         e.preventDefault();
         this._fly = null; this._userMoved = true;
-        this._radius *= 1 + Math.sign(e.deltaY) * 0.09;
+        // by the distance scrolled, not by the event: a trackpad sends dozens of tiny ones
+        const px = e.deltaY * (e.deltaMode === 1 ? 20 : e.deltaMode === 2 ? 400 : 1);
+        this._radius *= Math.exp(Math.max(-60, Math.min(60, px)) * 0.0015);   // one mouse notch ≈ 9%
         bump(); this._updateCamera(); this.invalidate();
       }, { passive: false }),
       on('contextmenu', e => e.preventDefault()),
+      // the GPU took the context away (standby, too many 3D pages) and gave it back: three.js
+      // rebuilds its state, but nothing would draw until something changes in the home
+      on('webglcontextrestored', () => { this.renderer.shadowMap.needsUpdate = true; this.invalidate(); }),
     ];
     this._unbind = () => { offs.forEach(f => f()); clearTimeout(this._idleTimer); };
     this._ray = new THREE.Raycaster();

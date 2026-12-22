@@ -106,7 +106,7 @@ export class Element_ extends Node_ {
   set innerHTML(h) { for (const c of [...this.childNodes]) this.removeChild(c); parseInto(this, h); }
   get innerHTML() { return this.childNodes.map(c => c.outerHTML ?? c.data).join(''); }
   get outerHTML() { return `<${this.localName}${Object.entries(this.attrs).map(([k, v]) => ` ${k}="${v}"`).join('')}>${this.innerHTML}</${this.localName}>`; }
-  insertAdjacentHTML(pos, h) { const t = new Element_('div'); t.innerHTML = h; for (const c of [...t.childNodes]) pos === 'afterbegin' ? this.insertBefore(c, this.firstChild) : this.appendChild(c); }
+  insertAdjacentHTML(pos, h) { const t = new Element_('div'); t.innerHTML = h; for (const c of [...t.childNodes]) pos === 'beforebegin' ? this.parentNode.insertBefore(c, this) : pos === 'afterbegin' ? this.insertBefore(c, this.firstChild) : this.appendChild(c); }
   cloneNode(deep) {
     const e = document.createElement(this.localName); e.attrs = { ...this.attrs };
     if (deep) for (const c of this.childNodes) e.appendChild(c.cloneNode(true)); return e;
@@ -167,6 +167,11 @@ export function install() {
   doc.hidden = false; doc.visibilityState = 'visible';
   doc.body = new Element_('body'); doc.appendChild(doc.body);
   doc.head = new Element_('head');
+  // long timers (a detached card frees its scene after 30 s) must not keep the test process alive
+  if (!globalThis.__realTimeout) {
+    const real = globalThis.__realTimeout = globalThis.setTimeout;
+    globalThis.setTimeout = (f, ms, ...a) => { const t = real(f, ms, ...a); if (ms >= 10000 && t.unref) t.unref(); return t; };
+  }
   Object.assign(globalThis, {
     document: doc, window: globalThis, HTMLElement: HTMLElement_, Node: Node_, Element: Element_,
     customElements: {
