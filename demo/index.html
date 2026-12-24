@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Floorplan 3D Card for Home Assistant — live demo</title>
+<meta name="description" content="Your home in 3D as a Home Assistant card. Try it on a made-up home, or draw yours over a photo of the plan.">
+<meta name="theme-color" content="#0d1218">
+<meta property="og:title" content="Floorplan 3D Card for Home Assistant — live demo">
+<meta property="og:description" content="Your home in 3D as a Home Assistant card. Try it on a made-up home, or draw yours over a photo of the plan.">
+<meta property="og:image" content="https://xt4nk.github.io/HA-floorplan-3D-card/docs/screenshot-evening.png">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M3 11 12 4l9 7v9H3Z' fill='%23ffb35c'/%3E%3C/svg%3E">
+<style>
+  :root{color-scheme:dark} *{box-sizing:border-box}
+  body{margin:0;height:100vh;height:100dvh;display:flex;flex-direction:column;background:#0d1218;color:#eceff3;font:400 15px/1.4 Roboto,-apple-system,"Segoe UI",sans-serif;overflow:hidden}
+  header{display:flex;align-items:center;gap:8px;padding:8px max(12px,env(safe-area-inset-right)) 8px max(12px,env(safe-area-inset-left));background:#151c25;border-bottom:1px solid rgba(255,255,255,.12)}
+  h1{margin:0;min-width:0;overflow:hidden;text-overflow:ellipsis;font-size:16px;font-weight:600;white-space:nowrap} h1 small{font-weight:400;color:#a9b3bf;margin-left:8px;font-size:13px} .sp{flex:1}
+  header button,header a{display:inline-flex;align-items:center;gap:7px;min-height:42px;padding:0 14px;border:1px solid rgba(255,255,255,.14);border-radius:10px;background:rgba(255,255,255,.05);color:inherit;font:inherit;text-decoration:none;cursor:pointer;white-space:nowrap}
+  header button:hover,header a:hover{background:rgba(255,255,255,.1)} header .pri{background:#ffb35c;border-color:#ffb35c;color:#241503;font-weight:600} header .pri:hover{background:#ffc27d}
+  :focus-visible{outline:2px solid #ffb35c;outline-offset:2px} ha-icon{--mdc-icon-size:20px}
+  /* the box the editor shows inside Home Assistant is not needed here, only the page it opens (display:none would hide that too) */
+  floorplan-3d-card-editor{position:fixed;width:0;height:0;overflow:hidden;clip-path:inset(50%)}
+  main{flex:1;min-height:0;position:relative} floorplan-3d-card{display:block}
+  #note{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);max-width:calc(100% - 28px);padding:9px 14px;border-radius:10px;background:rgba(21,28,37,.94);color:#d5dbe3;font-size:14px;text-align:center;z-index:5;transition:opacity .4s;pointer-events:none}
+  #note.off{opacity:0} #note.act{pointer-events:auto;display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:center;width:max-content}
+  #note button{min-height:40px;padding:0 14px;border-radius:9px;border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.07);color:inherit;font:inherit;cursor:pointer} #note button.pri{background:#ffb35c;color:#241503;border-color:#ffb35c;font-weight:600}
+  @media (max-width:1150px){ h1 small{display:none} }
+  @media (max-width:760px){ .lbl{display:none} header{gap:5px;padding-left:10px;padding-right:10px} header button,header a{padding:0 9px;gap:5px} h1{font-size:14px} .sp{display:none} h1{flex:1} }
+</style>
+</head>
+<body>
+<header>
+  <h1>Floorplan 3D Card<small>demo home, not connected to a real one</small></h1><span class="sp"></span>
+  <button id="time" aria-label="Day or evening"><ha-icon icon="mdi:weather-night"></ha-icon><span class="lbl">Evening</span></button>
+  <button id="sky" aria-label="Change the weather"><ha-icon icon="mdi:weather-pouring"></ha-icon><span class="lbl">Weather</span></button>
+  <button id="draw" class="pri"><ha-icon icon="mdi:pencil-ruler"></ha-icon>Draw<span class="lbl"> your home</span></button>
+  <a href="https://github.com/xT4nk/HA-floorplan-3D-card" aria-label="GitHub"><ha-icon icon="mdi:github"></ha-icon><span class="lbl">Install</span></a>
+</header>
+<main><floorplan-3d-card id="card"></floorplan-3d-card><div id="note" role="status"></div></main>
+<noscript>This demo needs JavaScript.</noscript>
+<script type="module">
+import ICONS from './icons.js';
+import { fakeHome } from './fake-home.js';
+import { planToYaml } from './yaml.js';
+
+// Home Assistant's icon elements do not exist here: stand-ins that draw the Material Design icons the card uses
+const BY_CLASS = { temperature: 'thermometer', humidity: 'water-percent', motion: 'motion-sensor', window: 'window-open-variant', door: 'door-open' };
+class Icon extends HTMLElement {
+  static get observedAttributes() { return ['icon']; }
+  set icon(v) { this.setAttribute('icon', v); }
+  get icon() { return this.getAttribute('icon'); }
+  connectedCallback() { this.paint(); }
+  attributeChangedCallback() { if (this.isConnected) this.paint(); }
+  paint() {
+    const d = ICONS[(this.wanted() || '').replace(/^mdi:/, '')] || ''; if (this._d === d && this.firstChild) return; this._d = d;
+    Object.assign(this.style, { display: 'inline-flex', alignItems: 'center', justifyContent: 'center' });
+    this.innerHTML = `<svg viewBox="0 0 24 24" style="position:static;width:var(--mdc-icon-size,24px);height:var(--mdc-icon-size,24px);fill:currentColor"><path d="${d}"/></svg>`;
+  }
+  wanted() { return this.icon; }
+}
+customElements.define('ha-icon', Icon);
+customElements.define('ha-state-icon', class extends Icon { set stateObj(s) { this._s = s; this.paint(); } wanted() { const a = (this._s && this._s.attributes) || {}; return a.icon || BY_CLASS[a.device_class] || 'eye'; } });
+
+// on a phone the column with the power and the shopping list would cover the home: it starts closed, its button opens it
+if (innerWidth < 760 && localStorage.getItem('fp3d:ov-hidden') === null) localStorage.setItem('fp3d:ov-hidden', '1');
+await import('../dist/floorplan-3d-card.js');
+const { DEMO_PLAN } = await import('../dist/floorplan-demo.js?v=0.6.0');
+const Q = new URLSearchParams(location.search), KEY = 'floorplan-3d-card-demo', $ = id => document.getElementById(id), card = $('card'), note = $('note');
+const copy = v => JSON.parse(JSON.stringify(v)), home = fakeHome({ evening: Q.get('evening') === '1' });
+
+const OPTIONS = { type: 'custom:floorplan-3d-card', height: 'calc(100dvh - var(--bar, 59px))', theme: 'sun', weather: 'weather.home', indoor: { temperature: 'sensor.living_temperature', humidity: 'sensor.living_humidity' },
+  power: { entity: 'sensor.home_power', max: 3000, warn: 0.8, devices: ['sensor.climate_power', 'sensor.dishwasher_power'] }, todo: { entity: 'todo.shopping' } };
+function demoPlan() {
+  const p = copy(DEMO_PLAN), room = id => p.rooms.find(r => r.id === id);
+  room('living').lights = ['area', { entity: 'light.floor_lamp', at: [40, 380] }, { entity: 'light.tv_strip', from: [330, 12], to: [500, 12], height: 40 }];
+  room('living').climate = [{ entity: 'climate.living_room', at: [80, 8] }]; room('bedroom').climate = [{ entity: 'climate.bedroom', at: [370, 560] }];
+  room('hall').lights = [{ entity: 'light.hall_strip', from: [545, 268], to: [800, 268], height: 15 }];
+  return p;
+}
+let mine = null; try { mine = JSON.parse(localStorage.getItem(KEY)); } catch (e) { /* nothing drawn yet */ }
+const config = () => ({ ...OPTIONS, ...(mine || demoPlan()) });
+function show() { try { card.setConfig(config()); } catch (e) { mine = null; localStorage.removeItem(KEY); card.setConfig(config()); } card.hass = home.hass; }
+home.onChange = h => { card.hass = h; if (editor) editor.hass = h; };
+
+let editor = null, tNote = 0;
+/** A line over the plan; with buttons it stays until one is pressed. */
+function say(text, buttons = [], ms = 6000) {
+  clearTimeout(tNote); note.className = buttons.length ? 'act' : ''; note.textContent = text;
+  for (const [label, run, pri] of buttons) { const b = document.createElement('button'); b.textContent = label; if (pri) b.className = 'pri'; b.onclick = () => run(b); note.append(b); }
+  if (!buttons.length) tNote = setTimeout(() => note.classList.add('off'), ms);
+}
+const tools = () => say('Your home, kept in this browser only.', [
+  ['Copy the YAML', async b => { const y = planToYaml(mine); try { await navigator.clipboard.writeText(y); b.textContent = 'Copied'; } catch (e) { prompt('Copy the YAML', y); } }, true],
+  ['Demo home', () => { mine = null; localStorage.removeItem(KEY); show(); say('Tap a room, a window or a tile'); }], ['Close', () => note.classList.add('off')]]);
+$('draw').onclick = async () => {
+  if (!editor) {
+    editor = await customElements.get('floorplan-3d-card').getConfigElement(); document.body.append(editor);
+    editor.addEventListener('config-changed', e => { const { rooms, openings } = e.detail.config; mine = copy({ rooms, openings: openings || [] }); try { localStorage.setItem(KEY, JSON.stringify(mine)); } catch (x) { /* only for this visit */ } show(); tools(); $('draw').focus(); });
+  }
+  note.classList.add('off'); editor.hass = home.hass; editor.setConfig({ ...OPTIONS, ...(mine || demoPlan()) }); editor.open(!mine && !Q.get('example'));
+};
+const label = (b, icon, text) => { b.querySelector('ha-icon').icon = `mdi:${icon}`; b.querySelector('.lbl').textContent = text; };
+const time = () => label($('time'), home.evening ? 'weather-sunny' : 'weather-night', home.evening ? 'Day' : 'Evening');
+$('time').onclick = () => { home.setEvening(!home.evening); time(); };
+const SKIES = ['partlycloudy', 'rainy', 'lightning-rainy', 'snowy', 'fog', 'sunny'], NAMES = ['Clouds', 'Rain', 'Storm', 'Snow', 'Fog', 'Sun']; let sky = 0;
+$('sky').onclick = () => { sky = (sky + 1) % SKIES.length; home.setWeather(SKIES[sky]); say(NAMES[sky], [], 1500); };
+
+addEventListener('pointerdown', () => { if (!note.classList.contains('act')) note.classList.add('off'); }, { capture: true });
+show(); time(); if (mine) tools(); else say('Tap a room, a window or a tile. Drag to turn the home');
+const bar = document.querySelector('header'); new ResizeObserver(() => document.documentElement.style.setProperty('--bar', `${bar.getBoundingClientRect().height}px`)).observe(bar);
+Object.assign(window, { card, home, ready: true });
+</script>
+</body>
+</html>

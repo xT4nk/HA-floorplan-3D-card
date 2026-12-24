@@ -4,6 +4,11 @@ Your home in 3D, as a [Home Assistant](https://www.home-assistant.io/) Lovelace 
 windows in the visual editor, over a photo of your plan if you have one, or write them in a few lines of YAML; the walls
 are built for you.
 
+**[Try the live demo](https://xt4nk.github.io/HA-floorplan-3D-card/demo/)**: a made-up home you can tap, or draw yours there and copy the YAML.
+Nothing is sent anywhere.
+
+![The card: evening, the colour of an LED strip, a shutter closing, rain and snow](docs/demo-card.webp)
+
 - **Live**: lights glow in their room (colour and brightness), or as a halo around the lamp or along the LED
   strip when you give them a place; air conditioners tint the air from the unit, with waves while they work
   (blue cooling, red heating, teal drying, grey fan); roller shutters follow the covers, open windows turn
@@ -53,6 +58,8 @@ Add the card from the card picker (*Floorplan 3D Card*): it starts with a demo a
 replace with yours, in the [visual editor](#the-visual-editor) or [in YAML](#drawing-your-home-in-yaml). Tip: a view of type **Panel** with `height: calc(100vh - 56px)` gives a full-screen plan.
 
 ## The visual editor
+![Drawing a home over a photo of its plan](docs/demo-editor.webp)
+
 *Edit card* → **Draw your home** opens a full-screen page with the plan on one side and the 3D view on the other. It works
 with a mouse, with fingers and with the keyboard.
 
@@ -227,6 +234,7 @@ Home Assistant's history once when opened.
 python3 -m http.server      # from the repo root
 # open http://localhost:8000/examples/preview.html  (also ?room=living, ?theme=light, ?rotate=1)
 # the visual editor: http://localhost:8000/examples/editor.html
+# the online demo: http://localhost:8000/demo/
 ```
 A fake Home Assistant feeds the demo apartment; the buttons flip lights, shutters and sensors.
 
