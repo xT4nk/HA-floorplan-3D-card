@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Floorplan 3D Card — editor preview</title>
+<style>
+  body{margin:0;background:#0b0e13;color:#ddd;font:14px -apple-system,"Segoe UI",Roboto,sans-serif}
+  main{max-width:900px;margin:0 auto;padding:16px}
+  floorplan-3d-card-editor{display:block;margin:14px 0}
+  pre{font:12px ui-monospace,monospace;color:#8b96a3;white-space:pre-wrap;max-height:280px;overflow:auto}
+</style>
+</head>
+<body>
+<main>
+  <h3 style="margin:4px 0">Floorplan 3D Card — the visual editor without Home Assistant</h3>
+  <div>Serve the repo root (<code>python3 -m http.server</code>) and open <code>/examples/editor.html</code>. Query: <code>?empty=1</code> starts with no
+    rooms, <code>?open=1</code> opens the page at once. “Done” writes the new rooms below, as Home Assistant would get them.</div>
+  <floorplan-3d-card-editor></floorplan-3d-card-editor>
+  <pre id="out"></pre>
+</main>
+<script type="module">
+const Q = new URLSearchParams(location.search);
+if (!customElements.get('ha-icon')) {
+  // outside Home Assistant there is no ha-icon: a stand-in with the Material Design icons from @mdi/js (only on this page)
+  const MDI = import('https://cdn.jsdelivr.net/npm/@mdi/js@7.4.47/mdi.js').catch(() => ({}));
+  customElements.define('ha-icon', class extends HTMLElement {
+    async connectedCallback() {
+      const name = 'mdi' + (this.getAttribute('icon') || '').replace('mdi:', '').split('-').map(w => w[0].toUpperCase() + w.slice(1)).join('');
+      const s = 'var(--mdc-icon-size,24px)', d = (await MDI)[name] || '';
+      this.innerHTML = `<svg viewBox="0 0 24 24" style="position:static;width:${s};height:${s};fill:currentColor"><path d="${d}"/></svg>`;
+    }
+  });
+}
+await import('../dist/floorplan-editor.js?v=0.6.0');
+const { DEMO_PLAN } = await import('../dist/floorplan-demo.js?v=0.6.0');
+const area = (area_id, name) => [area_id, { area_id, name }];
+const hass = { areas: Object.fromEntries([area('living_room', 'Living room'), area('kitchen', 'Kitchen'), area('hallway', 'Hall'), area('bedroom', 'Bedroom'),
+  area('bathroom', 'Bathroom'), area('closet', 'Closet'), area('office', 'Office'), area('laundry', 'Laundry')]) };
+const ent = (id, friendly_name, area_id, device_class) => { hass.states[id] = { entity_id: id, state: 'off', attributes: { friendly_name, device_class } }; hass.entities[id] = { entity_id: id, area_id }; };
+Object.assign(hass, { states: {}, entities: {}, devices: {} });
+ent('cover.living_room', 'Living room shutter', 'living_room'); ent('cover.balcony', 'Balcony shutter', 'living_room'); ent('cover.bedroom', 'Bedroom shutter', 'bedroom'); ent('cover.office', 'Office shutter', 'office');
+ent('cover.kitchen', 'Kitchen blind', 'kitchen'); ent('binary_sensor.kitchen_window', 'Kitchen window', 'kitchen', 'window'); ent('binary_sensor.front_door', 'Front door', 'hallway', 'door'); ent('binary_sensor.motion', 'Hall motion', 'hallway', 'motion');
+// lamps, climate units and the rest: some in a room, one in an area that no room has, one without an area
+const on = (id, state, more) => { hass.states[id].state = state; Object.assign(hass.states[id].attributes, more); };
+ent('light.sofa', 'Sofa lamp', 'living_room'); ent('light.ceiling', 'Ceiling light', 'living_room'); ent('light.shelf_strip', 'Shelf strip', 'living_room'); ent('climate.living_room', 'Living room AC', 'living_room');
+ent('media_player.tv', 'TV', 'living_room'); ent('light.kitchen', 'Kitchen light', 'kitchen'); ent('switch.coffee', 'Coffee machine', 'kitchen'); ent('light.bedside', 'Bedside lamp', 'bedroom'); ent('climate.bedroom', 'Bedroom AC', 'bedroom');
+for (const n of ['Door', 'Program', 'Time left', 'Temperature', 'Salt', 'Rinse aid', 'Water', 'Energy', 'Cycles', 'Filter', 'Noise', 'Fault']) ent(`sensor.dishwasher_${n.toLowerCase().replace(' ', '_')}`, `Dishwasher ${n.toLowerCase()}`, 'kitchen');
+ent('light.garage', 'Garage light', 'garage'); ent('switch.christmas_tree', 'Christmas tree', null); ent('sensor.phone_battery', 'Phone battery', null);
+hass.areas.garage = { area_id: 'garage', name: 'Garage' }; on('light.sofa', 'on', { brightness: 200, rgb_color: [255, 180, 110] }); on('climate.living_room', 'heat', { temperature: 21, current_temperature: 19.5 });
+const ed = document.querySelector('floorplan-3d-card-editor'), out = document.getElementById('out');
+ed.hass = hass;
+ed.setConfig({ type: 'custom:floorplan-3d-card', height: '520px', ...(Q.get('empty') ? { rooms: [] } : JSON.parse(JSON.stringify(DEMO_PLAN))) });
+ed.addEventListener('config-changed', e => { window.saved = e.detail.config; out.textContent = JSON.stringify(e.detail.config, null, 1); });
+Object.assign(window, { ed, ready: true });
+if (Q.get('open')) ed.open();
+</script>
+</body>
+</html>

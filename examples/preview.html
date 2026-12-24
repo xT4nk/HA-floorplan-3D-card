@@ -86,7 +86,8 @@ const states = {
   'sun.sun':                 evening ? st('below_horizon', { elevation: -14, azimuth: 280, rising: false })
                                      : st('above_horizon', { elevation: 42, azimuth: 180, rising: false }),
   'light.hall_strip':        st(evening ? 'on' : 'off', { friendly_name: 'Hall LED strip', brightness: 170, rgb_color: [255, 196, 140],
-    color_mode: 'hs', hs_color: [28, 45], supported_color_modes: ['hs'] }),
+    color_mode: 'hs', hs_color: [28, 45], supported_color_modes: ['hs'], supported_features: 4, effect: 'off',
+    effect_list: ['off', 'candle', 'fire', 'prism', 'sparkle', 'opal', 'glisten', 'underwater', 'cosmos', 'sunbeam', 'enchant'] }),
   'climate.bedroom':         st(evening ? 'heat' : 'off', { friendly_name: 'Bedroom heat pump', temperature: 21, current_temperature: 19.4,
     hvac_action: evening ? 'heating' : undefined, min_temp: 16, max_temp: 30, hvac_modes: ['off', 'heat', 'cool', 'dry', 'fan_only'] }),
   'weather.home':            st('partlycloudy', { friendly_name: 'Home', temperature: 11, temperature_unit: '°C' }),
@@ -142,6 +143,7 @@ let hass = {
       if (service === 'remove_item') todo = todo.filter(i => i.uid !== data.item && i.summary !== data.item);
       setTimeout(() => push('todo.shopping', String(todo.length)), 100);
     }
+    if (domain === 'light' && data.effect) for (const id of [data.entity_id].flat()) setTimeout(() => push(id, 'on', { effect: data.effect }), 100);
     if (domain === 'input_boolean' && service === 'toggle') setTimeout(() => toggle(data.entity_id), 100);
   },
   // the websocket calls the card makes: power history, the todo list, the forecasts

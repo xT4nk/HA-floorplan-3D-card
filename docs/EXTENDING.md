@@ -7,6 +7,8 @@ The card is three layers, each usable on its own:
 | `floorplan-geometry.js` | Validates the config, derives walls from rooms, places openings. Pure functions. | nothing |
 | `floorplan-scene.js` | `FloorplanScene`: Three.js scene, camera, picking, focus/ghosts, overlays. Knows nothing about Home Assistant. | Three.js |
 | `floorplan-devices.js` | `DeviceTiles` mixin: tiles and popups of lights, covers, climate and switches, optimistic state, warnings. Knows nothing about the 3D view. | nothing |
+| `floorplan-entities.js` | Which entities belong to a room, in which order and section. Pure functions. | nothing |
+| `floorplan-editor.js`, `floorplan-editor-model.js`, `floorplan-editor-picture.js` | The visual editor: the page, the plan being edited (pure), the picture to trace. Loaded only from *Edit card*. | geometry, scene, entities |
 | `floorplan-3d-card.js` | `Floorplan3DCard`: the Lovelace element. Reads `hass`, feeds the scene, renders the panel. | the three above |
 
 ## Your own card on top of it

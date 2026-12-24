@@ -6,7 +6,7 @@ Ideas and requests are welcome in the issues.
 
 The goal: one card for the whole home. The 3D plan, the room panel, and tiles and popups for every common
 device, all built on Home Assistant's standard entities. That way they work with any brand that has an
-integration, and you configure them in YAML.
+integration, and you set them up in the visual editor or in YAML.
 
 ## Done
 
@@ -23,6 +23,7 @@ integration, and you configure them in YAML.
 | 0.4.5 | Covers and climate follow `supported_features`: only the buttons each device has, tilt for venetian blinds, thermostats with two targets, the device's temperature step |
 | 0.5.0 | **Overview of the home**: power with a limit, a 24 h graph and a breakdown by device; the shopping list (`todo`); chips for the devices at work; a right column that can be hidden |
 | 0.5.1 | **Lights and air where they are**: a halo around a lamp or along an LED strip; the air of the climate units, coloured by mode, with waves while they work |
+| 0.6.0 | **Visual editor**, from *Edit card*: draw the rooms, the doors and the windows with their entities, give lamps and climate units their place, over a photo of the plan |
 
 ## Next
 
@@ -30,7 +31,6 @@ integration, and you configure them in YAML.
 |---|---|
 | 0.5.x | Presence: a room pulses softly while its motion or occupancy sensor is on. Layers: chips to show or hide lights, climate, presence and openings in the plan |
 | 0.5.x | `supported_features` for more device types; keyboard and screen-reader access to tiles and popups |
-| 0.6.0 | A visual editor in Home Assistant's card editor (`getConfigElement`), as a first step towards drawing the plan |
 
 ## Later
 
@@ -43,5 +43,5 @@ Ideas, in no fixed order.
 - **The last 24 hours**: a bar to replay the day in the plan from Home Assistant's history (lights, motion,
   doors, shutters).
 - **Robot vacuum on the map**: its real position and path, where the integration gives them.
-- **Visual editor**: draw the rooms instead of typing coordinates, maybe over a picture of the plan.
+- **Visual editor**: more than one floor, furniture, weather and power without YAML.
 - **1.0.0**: once the YAML format is stable, with the card in HACS's default list.

@@ -1,7 +1,8 @@
 # Floorplan 3D Card
 
-Your home in 3D, as a [Home Assistant](https://www.home-assistant.io/) Lovelace card, from a few lines of YAML.
-Describe the rooms and where the doors and windows are; the walls are built for you.
+Your home in 3D, as a [Home Assistant](https://www.home-assistant.io/) Lovelace card. Draw the rooms, the doors and the
+windows in the visual editor, over a photo of your plan if you have one, or write them in a few lines of YAML; the walls
+are built for you.
 
 - **Live**: lights glow in their room (colour and brightness), or as a halo around the lamp or along the LED
   strip when you give them a place; air conditioners tint the air from the unit, with waves while they work
@@ -11,7 +12,7 @@ Describe the rooms and where the doors and windows are; the walls are built for 
   Assistant **area**: temperature, humidity and motion as chips, the rest as native tile cards grouped in
   sections (Lights, Covers, Climate…), with one switch for all the lights of the room.
 - **Tiles and popups of its own** for lights, covers, climate, switches, media players and vacuums: brightness bar,
-  colour and colour temperature, shutter drawn in the popup and dragged to a position, a dial for the target
+  colour, colour temperature and effects, shutter drawn in the popup and dragged to a position, a dial for the target
   temperature with modes, fan, swing and filter hours, now playing with artwork, volume and sources (and the
   [TV Remote Card](https://github.com/xT4nk/HA-TV-Remote-Card) in a tab, when installed), start / pause / base
   and suction for vacuums (with the X20+ Vacuum Card for the Xiaomi X20+, when installed), warnings for low
@@ -27,6 +28,7 @@ Describe the rooms and where the doors and windows are; the walls are built for 
 
 ![Overview](docs/screenshot.png)
 ![Evening — a floor lamp and an LED strip with their halo, air conditioners cooling and heating](docs/screenshot-evening.png)
+![Visual editor — the plan to draw on, with the 3D view beside](docs/screenshot-editor.png)
 ![Room](docs/screenshot-room.png)
 ![Light popup](docs/screenshot-light.png)
 ![Shutter popup](docs/screenshot-cover.png)
@@ -48,9 +50,27 @@ this repository's URL, type *Dashboard* → install *Floorplan 3D Card* → relo
 type *JavaScript module*. The other files in `dist/` are loaded from the same folder.
 
 Add the card from the card picker (*Floorplan 3D Card*): it starts with a demo apartment that you then
-replace with yours. Tip: a view of type **Panel** with `height: calc(100vh - 56px)` gives a full-screen plan.
+replace with yours, in the [visual editor](#the-visual-editor) or [in YAML](#drawing-your-home-in-yaml). Tip: a view of type **Panel** with `height: calc(100vh - 56px)` gives a full-screen plan.
 
-## Drawing your home
+## The visual editor
+*Edit card* → **Draw your home** opens a full-screen page with the plan on one side and the 3D view on the other. It works
+with a mouse, with fingers and with the keyboard.
+
+1. **A picture to trace** (optional): *Picture to trace* → choose a photo or a scan of your plan, taken straight from above
+   (for a PDF, a screenshot of the page). Draw a line along a wall you know the length of and type it in centimetres: the
+   picture takes the right size, and is straightened when it is a little tilted. The picture stays in your browser: it is not
+   sent anywhere and it does not go in the card.
+2. **Rooms**: *Room*, then drag a rectangle along the middle of the walls. Next to another room it snaps to its walls, and
+   the wall between them is one: moving it moves both. For an L shape, tap a wall → *Split the wall* and drag one half.
+3. **Doors and windows**: *Door* or *Window*, then tap a wall. Drag it along the wall, or type its width and its distance
+   from the corners. A window can follow a shutter and an open/closed sensor.
+4. **Devices**: choose the Home Assistant area of each room and its devices appear by themselves. *Devices* hides the ones
+   you do not want and gives lamps, LED strips and climate units their place.
+
+Sizes are the ones you measure **inside** the room, from wall to wall. *Done* gives the plan back to the card; what the
+editor does not touch (weather, power, sections…) stays as you wrote it.
+
+## Drawing your home in YAML
 Measure in **centimetres**. Pick an origin (for example the top-left inside corner of the home):
 **x grows to the right, y grows down**, like on a paper plan.
 
@@ -78,6 +98,8 @@ A complete example is in [`examples/demo.yaml`](examples/demo.yaml).
 How walls are made: every room edge becomes a wall; where two rooms touch, the shared edge becomes
 **one** wall that belongs to both. Doors, windows and openings are cut out of the wall they sit on
 (the opening's point must be on a room edge, within a wall thickness). Rooms must not overlap.
+The edges are the **middle of the walls**: a room 400 cm wide inside, with walls of 12 cm, is 412 cm wide in YAML. (The visual
+editor does this for you.)
 
 ### Card options
 | Option | Default | Description |
@@ -96,7 +118,7 @@ How walls are made: every room edge becomes a wall; where two rooms touch, the s
 | `tiles` | `custom` | `custom`: the card's tiles and popups where it has them; `native`: Home Assistant's tile cards and more-info |
 | `light_groups` | — | Lights shown and driven as one tile: `- { name: TV lamps, icon: mdi:lamps, entities: [light.a, light.b] }` |
 | `vacuum_cards` | — | The popup of a vacuum shows the X20+ Vacuum Card (install it first) instead of the generic controls: `- { vacuum: vacuum.robot, house_area: 63 }` plus any option of that card |
-| `media_remotes` | — | A Remote tab in the popup of a TV, with the [TV Remote Card](https://github.com/xT4nk/HA-TV-Remote-Card) in it (install it first): `- { media_player: media_player.tv, remote: remote.tv }` plus any option of that card (`keys`, `send`, `shortcuts`…). Without it the popup shows the media controls only |
+| `media_remotes` | — | A Remote tab in the popup of a TV, with the [TV Remote Card](https://github.com/xT4nk/HA-TV-Remote-Card) in it (install it first): `- { media_player: media_player.tv, remote: remote.tv }` plus any option of that card (`keys`, `send`, `shortcuts`…). Without it the popup shows the media controls only. When the player cannot switch on by itself, the power button uses this remote (also without that card installed) |
 | `sections` | Lights, Covers, Climate, Media, Vacuum, Other, Sensors | Sections of the room panel: `- { name: Luci, domains: [light] }`. Rename them, reorder them, merge domains; entities of a domain in no section are not shown |
 | `weather` | — | A weather entity (`weather.home`): the sky behind the plan follows it and the sun, and the temperature with the next 24 hours shows in the corner of the overview |
 | `sky` | `animated` | With `weather`: `animated`, `static` (the right sky, nothing moves) or `off` (the card's plain background) |
@@ -116,7 +138,7 @@ How walls are made: every room edge becomes a wall; where two rooms touch, the s
 | `floor` | `wood`, `wood2`, `tile`, `carpet`, `concrete`, `stone`, `dark` or a colour `'#a08060'` |
 | `entities` | Explicit panel list (replaces the area's) |
 | `exclude_entities` | Entities of the area to leave out |
-| `lights` | Lights that make the glow (default: the area's lights). An item `{ entity, at: [x, y] }` (a lamp) or `{ entity, from: [x, y], to: [x, y] }` (an LED strip) lights a halo around that place instead, with optional `radius` (cm of light, default 220 for a lamp, 130 for a strip, at full brightness: dimmer is smaller) and `height` (cm over the floor, where the lamp is drawn). See [Lights and climate](#lights-and-climate) |
+| `lights` | Lights that make the glow (default: the area's lights). An item `{ entity, at: [x, y] }` (a lamp) or `{ entity, from: [x, y], to: [x, y] }` (an LED strip) lights a halo around that place instead, with optional `radius` (cm of light, default 220 for a lamp, 130 for a strip, at full brightness: dimmer is smaller) and `height` (cm over the floor, where the lamp is drawn). The word `area` in the list stands for all the other lights of the area. See [Lights and climate](#lights-and-climate) |
 | `climate` | Air conditioners and heat pumps of the room. Default: the area's `climate.*` entities, with the air coming from the middle of the room. A list of `{ entity, at: [x, y], spread: [room ids], reach, height }` puts the unit where it is and lets the air into the rooms it reaches (`reach`: cm, default most of the way to the farthest corner); `false` shows none |
 | `temperature` / `humidity` | Sensors for the label; `false` shows none. Default: the sensors chosen for the area in Home Assistant (*Settings → Areas*), else the area's first ones |
 | `walls: false` | No walls (balcony, terrace, open space shown as a floor) |
@@ -157,7 +179,7 @@ rooms:
         from: [28, 656]
         to: [56, 656]
         height: 45
-      - light.ceiling                   # no place: the whole room glows
+      - area                            # the other lights of the area: no place, the whole room glows
     climate:
       - entity: climate.living_room     # the unit is over the hall door, and blows into the hall and the kitchen
         at: [595, 338]
@@ -204,6 +226,7 @@ Home Assistant's history once when opened.
 ```bash
 python3 -m http.server      # from the repo root
 # open http://localhost:8000/examples/preview.html  (also ?room=living, ?theme=light, ?rotate=1)
+# the visual editor: http://localhost:8000/examples/editor.html
 ```
 A fake Home Assistant feeds the demo apartment; the buttons flip lights, shutters and sensors.
 

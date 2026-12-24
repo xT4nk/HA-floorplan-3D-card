@@ -25,6 +25,8 @@ export const DEVICE_TEXT = {
   hvac_off: null, hvac_auto: null, hvac_cool: null, hvac_heat: null, hvac_heat_cool: null, hvac_dry: null, hvac_fan_only: null,
   target_tile: 'target:', target: 'TARGET', target_temp: 'Target temperature', now_temp: 'now {t}°',
   fan: 'Fan', swing: 'Swing', filter: 'Filter', tilt: 'Tilt', heat_to: 'Heat to', cool_to: 'Cool to',
+  // light popup
+  brightness: 'Brightness', color_temp: 'Colour temperature', color: 'Colour', effects: 'Effects', effect_none: 'No effect',
   // switch
   switch_on: null, switch_off: null, tap_to_turn_off: 'Tap to turn off', tap_to_turn_on: 'Tap to turn on',
   // media players: media_<state> = the state's name (null = Home Assistant's)
@@ -118,10 +120,15 @@ export const DEVICE_CSS = `
   .cseg button.act{background:rgba(255,255,255,.12);color:#fff}
   .cseg button:disabled{opacity:.4;cursor:default}
   .cseg.amber button.act{background:linear-gradient(180deg,rgba(255,205,145,.36),rgba(255,179,92,.24))}
+  .lc-fx{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;align-content:center;width:100%;max-height:256px;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y}
+  .lc-fx.many{align-content:flex-start}
+  .lc-fx button{height:38px;max-width:100%;padding:0 15px;border-radius:999px;border:1px solid rgba(255,255,255,.1);background:rgba(255,255,255,.06);
+    color:var(--fp-txt);font:inherit;font-size:13px;font-weight:600;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .lc-fx button.act{background:linear-gradient(180deg,rgba(255,205,145,.36),rgba(255,179,92,.24));color:#fff}
   .cdots{display:flex;gap:11px;justify-content:center;flex-wrap:wrap;width:100%}
   .cdot{width:34px;height:34px;border-radius:50%;border:2px solid rgba(255,255,255,.16);cursor:pointer}
   .cwheel{width:190px;height:190px;border-radius:50%;position:relative;cursor:pointer;touch-action:none;
-    background:conic-gradient(red,#ff0,#0f0,#0ff,#00f,#f0f,red)}
+    background:conic-gradient(from 90deg,red,#ff0,#0f0,#0ff,#00f,#f0f,red)}
   .cwheel::before{content:'';position:absolute;inset:32%;border-radius:50%;background:rgba(20,25,32,.92)}
   .cwheel .kn{position:absolute;width:18px;height:18px;border-radius:50%;border:3px solid #fff;
     box-shadow:0 0 6px rgba(0,0,0,.5);transform:translate(-50%,-50%);left:87%;top:50%}
@@ -276,6 +283,7 @@ export const DEVICE_CSS = `
 `;
 
 const COLOR_MODES = ['hs', 'rgb', 'rgbw', 'rgbww', 'xy'];
+const LIGHT_EFFECT = 4;                      // LightEntityFeature.EFFECT
 // climate: colours and icons of the modes, and their order in the popup
 const HVAC = {
   cool: { col: ['#7fb8e8', '#aed6f5'], icon: 'mdi:snowflake' }, heat: { col: ['#ff8a6b', '#ffb59d'], icon: 'mdi:fire' },
@@ -293,6 +301,7 @@ const MP = { PAUSE: 1, VOLUME_SET: 4, VOLUME_MUTE: 8, PREVIOUS: 16, NEXT: 32, TU
   VOLUME_STEP: 1024, SELECT_SOURCE: 2048, STOP: 4096, PLAY: 16384 };
 const MEDIA_OFF = new Set(['off', 'standby', 'unavailable', 'unknown']);
 const MEDIA_ICON = { tv: 'mdi:television', speaker: 'mdi:speaker', receiver: 'mdi:audio-video' };
+const WAKE_MS = 12000;                        // a TV woken with its remote takes a while: a second tap meanwhile would switch it off again
 const REMOTE_CARD = 'glass-tv-remote-card';   // TV Remote Card (xT4nk/HA-TV-Remote-Card), when installed
 // vacuums: the bits of supported_features the card uses (VacuumEntityFeature)
 const VF = { PAUSE: 4, STOP: 8, RETURN_HOME: 16, FAN_SPEED: 32, LOCATE: 512, START: 8192 };
@@ -357,7 +366,7 @@ export const DeviceTiles = Base => class extends Base {
       const ids = g ? g.entities.filter(e => h.states[e]) : [id];
       const target = { ids, rep: ids[0] || id, name: g && g.name, icon: g && g.icon };
       const a = h.states[target.rep].attributes, modes = a.supported_color_modes || [];
-      if (!this._dtDimmable(h.states[target.rep]) && !modes.includes('color_temp') && !modes.some(m => COLOR_MODES.includes(m))) {
+      if (!this._dtDimmable(h.states[target.rep]) && !modes.includes('color_temp') && !modes.some(m => COLOR_MODES.includes(m)) && !this._dtEffects(target.ids).length) {
         this._dtMoreInfo(target.rep);             // on/off only: the native dialog has the toggle
         return;
       }
@@ -415,12 +424,14 @@ export const DeviceTiles = Base => class extends Base {
   }
 
   // ------------------------------------------------------------ services and optimistic state
-  _dtSvc(domain, service, data) {
+  _dtSvc(domain, service, data, id = data && data.entity_id) {     // id: the entity on screen, when the command goes to another one
     if (!this._hass) return;
     // On a rejected call (entity offline, service refused) drop the optimistic patch, so the tile
     // does not stay stuck for the whole TTL on a state the command never reached.
     Promise.resolve(this._hass.callService(domain, service, data)).catch(() => {
-      if (data && typeof data.entity_id === 'string') this._dtOptClear(data.entity_id);
+      if (typeof id !== 'string') return;
+      if (this._dtWoken) delete this._dtWoken[id];
+      this._dtOptClear(id);
     });
   }
   _dtSt(id) {
@@ -483,6 +494,29 @@ export const DeviceTiles = Base => class extends Base {
       if (ic) ic.style.color = '';
       if (cic) { cic.style.background = ''; cic.style.boxShadow = ''; }
     }
+  }
+  /** The brightness bar in the light's real colour (popup: the tall one); rgb null = back to the CSS accent. */
+  _dtFill(el, rgb, popup) {
+    if (!el) return;
+    if (!Array.isArray(rgb) || rgb.length !== 3) { el.style.background = ''; return; }
+    const c = rgb.join(','), hi = rgb.map(v => Math.round(v + (255 - v) * 0.45)).join(',');
+    el.style.background = popup ? `linear-gradient(180deg,rgb(${hi}),rgb(${c}))` : `linear-gradient(90deg,rgba(${hi},.6),rgba(${c},.42))`;
+  }
+  /** The effects of one light. */
+  _dtEffectsOf(id) {
+    const a = ((this._hass.states[id] || {}).attributes) || {};
+    return (a.supported_features || 0) & LIGHT_EFFECT && Array.isArray(a.effect_list) ? a.effect_list.filter(e => typeof e === 'string') : [];
+  }
+  /** The effects of a light or of a group, "off" (= none) first. */
+  _dtEffects(ids) {
+    const l = [...new Set(ids.flatMap(i => this._dtEffectsOf(i)))];
+    return l.some(e => e !== 'off') ? [...l.filter(e => e === 'off'), ...l.filter(e => e !== 'off')] : [];
+  }
+  /** An effect as Home Assistant calls it (translated), else its own name made readable. */
+  _dtEffectName(st, e) {
+    if (e === 'off') return this._dtT('effect_none');
+    try { const t = this._hass.formatEntityAttributeValue && this._hass.formatEntityAttributeValue(st, 'effect', e); if (t && t !== e) return t; } catch (x) { /* its own name */ }
+    const s = e.replace(/_/g, ' '); return s.charAt(0).toUpperCase() + s.slice(1);
   }
   /** Linear drag: onMove(frac) redraws, onCommit(frac) calls the service (throttled, and on release;
    *  live = false: only on release). */
@@ -608,6 +642,7 @@ export const DeviceTiles = Base => class extends Base {
       nm.textContent = target.name || st.attributes.friendly_name || rep;
       ic.setAttribute('icon', target.icon || st.attributes.icon || 'mdi:lightbulb');
       this._dtTint(cic, ic, on ? lit.attributes.rgb_color : null);
+      this._dtFill(fill, on ? lit.attributes.rgb_color : null);
       const word = this._dtOffline(st) ?? this._dtLabel(on ? 'light_on' : 'light_off', { ...st, state: on ? 'on' : 'off' });
       bar.hidden = !dim;
       if (dim) {
@@ -767,6 +802,8 @@ export const DeviceTiles = Base => class extends Base {
     const hasTemp = modes.includes('color_temp');
     const hasColor = modes.some(m => COLOR_MODES.includes(m));
     const kmin = st0.attributes.min_color_temp_kelvin || 2000, kmax = st0.attributes.max_color_temp_kelvin || 6500;
+    const fxs = this._dtEffects(ids);
+    const pick = (sel, ico, key) => `<button data-sel="${sel}" aria-label="${this._dtT(key)}" title="${this._dtT(key)}"><ha-icon icon="mdi:${ico}"></ha-icon></button>`;
 
     const b = document.createElement('div');
     b.className = 'cpb';
@@ -783,11 +820,13 @@ export const DeviceTiles = Base => class extends Base {
             <span class="cdot" data-rgb="120,180,232" style="background:#78b8e8"></span>
             <span class="cdot" data-rgb="180,150,255" style="background:#b496ff"></span>
           </div></div>` : ''}
+        ${fxs.length ? `<div class="lc lc-fx${fxs.length > 14 ? ' many' : ''}"></div>` : ''}
       </div>
       <div class="cseg amber lsel">
-        ${dim ? '<button data-sel="bri"><ha-icon icon="mdi:brightness-6"></ha-icon></button>' : ''}
-        ${hasTemp ? '<button data-sel="temp"><ha-icon icon="mdi:thermometer"></ha-icon></button>' : ''}
-        ${hasColor ? '<button data-sel="color"><ha-icon icon="mdi:palette"></ha-icon></button>' : ''}
+        ${dim ? pick('bri', 'brightness-6', 'brightness') : ''}
+        ${hasTemp ? pick('temp', 'thermometer', 'color_temp') : ''}
+        ${hasColor ? pick('color', 'palette', 'color') : ''}
+        ${fxs.length ? pick('fx', 'creation', 'effects') : ''}
       </div>`;
     card.appendChild(b);
     const vv = b.querySelector('.cbig .v'), sm = b.querySelector('.cbig small'),
@@ -797,14 +836,21 @@ export const DeviceTiles = Base => class extends Base {
       wheelKn = wheel && wheel.querySelector('.kn');
 
     // one control at a time, picked from the bar at the bottom (like Home Assistant's dialog)
-    const ctrls = { bri: vs, temp, color };
+    const fx = b.querySelector('.lc-fx');
+    for (const e of fxs) {                      // names are text, never HTML; only to the lights of the group that have it
+      const x = document.createElement('button');
+      x.textContent = this._dtEffectName(st0, e); x.dataset.fx = e;
+      x.onclick = () => this._dtSvc('light', 'turn_on', { entity_id: ids.filter(i => this._dtEffectsOf(i).includes(e)), effect: e });
+      fx.appendChild(x);
+    }
+    const ctrls = { bri: vs, temp, color, fx };
     const selBtns = b.querySelectorAll('.lsel button');
     const showMode = m => {
       for (const k in ctrls) if (ctrls[k]) ctrls[k].style.display = k === m ? '' : 'none';
       selBtns.forEach(x => x.classList.toggle('act', x.dataset.sel === m));
     };
     selBtns.forEach(x => { x.onclick = () => showMode(x.dataset.sel); });
-    showMode(dim ? 'bri' : hasTemp ? 'temp' : 'color');
+    showMode(dim ? 'bri' : hasTemp ? 'temp' : hasColor ? 'color' : 'fx');
 
     if (vs) this._dtTrack(vs, 'y',
       f => { fill.style.height = (f * 100) + '%'; hd.style.bottom = (f * 100) + '%'; vv.textContent = Math.round(f * 100) + '%'; },
@@ -858,6 +904,8 @@ export const DeviceTiles = Base => class extends Base {
       sm.textContent = this._dtLabel(on ? 'light_on' : 'light_off', { ...st, state: on ? 'on' : 'off' });
       pw.classList.toggle('act', on);
       if (vs && !vs._drag) { fill.style.height = bp + '%'; hd.style.bottom = bp + '%'; }
+      this._dtFill(fill, on ? a.rgb_color : null, true);
+      if (fx) fx.querySelectorAll('button').forEach(x => x.classList.toggle('act', on && x.dataset.fx === (a.effect || 'off')));
       if (temp && !temp._drag && typeof a.color_temp_kelvin === 'number')
         tempHd.style.bottom = ((a.color_temp_kelvin - kmin) / (kmax - kmin) * 100) + '%';
       if (wheel && !wheel._drag && Array.isArray(a.hs_color)) placeKnob(a.hs_color[0]);
@@ -1333,16 +1381,43 @@ export const DeviceTiles = Base => class extends Base {
     if (!this._dtMediaOn(st) || !a.media_title) return null;
     return { title: String(a.media_title), who: a.media_artist || a.media_album_artist || a.media_series_title || '' };
   }
+  /** What the power button can do now: 'turn_on' | 'turn_off' (the player's own), 'wake' | 'key' (the TV's remote, from
+   *  `media_remotes`: many TVs switch off by themselves but only switch on with the remote), null = nothing, so no button. */
+  _dtMediaPower(id, st) {
+    const on = this._dtMediaOn(st), r = this.mediaRemote(id), target = !!r && !!(r.remote || (r.send && r.send.target)), key = target && !(r.keys && r.keys.power === null);
+    if (on) return this._dtMediaHas(st, MP.TURN_OFF) ? 'turn_off' : key ? 'key' : null;
+    // the power key is a toggle: never to a TV that may be on (unavailable, unknown), unless `wake_states` says so
+    const asleep = ((r && r.wake_states) || ['off', 'standby']).includes(st.state);
+    if (r && r.power_on && asleep && (r.power_on.service || target)) return 'wake';
+    return this._dtMediaHas(st, MP.TURN_ON) ? 'turn_on' : key && asleep ? 'wake' : null;
+  }
+  /** Presses a key of the TV's remote, the way the TV Remote Card does (its options `keys` and `send`). */
+  _dtRemoteKey(id, r, key) {
+    const s = r.send || {}, [domain, service] = (s.service || 'remote.send_command').split('.'), code = (r.keys && r.keys[key]) || (key === 'power' ? 'KEY_POWER' : key);
+    this._dtSvc(domain, service, { entity_id: s.target || r.remote, ...(s.data || {}), [s.field || 'command']: code }, id);
+  }
+  _dtMediaPowerPress(id) {
+    const real = this._hass && this._hass.states[id], st = this._dtSt(id); if (!real || !st) return;
+    this._dtWoken = this._dtWoken || {};
+    if (this._dtMediaOn(real)) delete this._dtWoken[id];
+    else if (Date.now() - (this._dtWoken[id] || 0) < WAKE_MS) return;                      // on its way
+    const e = { entity_id: id }, how = this._dtMediaPower(id, st), r = this.mediaRemote(id);
+    if (how === 'turn_off') this._dtCmd('media_player', 'turn_off', e, { state: 'off' }, 10000);
+    else if (how === 'turn_on') this._dtCmd('media_player', 'turn_on', e, { state: 'on' }, 10000);
+    else if (how === 'key') { this._dtRemoteKey(id, r, 'power'); this._dtOptSet(id, { state: 'off' }, 10000); }
+    else if (how === 'wake') {
+      this._dtWoken[id] = Date.now(); const p = r.power_on || {};
+      if (p.service) { const [d, s] = p.service.split('.'); this._dtSvc(d, s, { ...e, ...(p.data || {}) }, id); } else this._dtRemoteKey(id, r, p.key || 'power');
+      this._dtOptSet(id, { state: 'on' }, WAKE_MS);
+    }
+  }
   /** Power, play/pause, mute, previous, next, stop, volume up/down; optimistic where the result is known. */
   _dtMediaAction(id, a) {
     const st = this._dtSt(id);
     if (!st) return;
-    const e = { entity_id: id }, on = this._dtMediaOn(st);
-    if (a === 'power') {
-      if (on && this._dtMediaHas(st, MP.TURN_OFF)) this._dtCmd('media_player', 'turn_off', e, { state: 'off' }, 10000);
-      else if (!on && this._dtMediaHas(st, MP.TURN_ON)) this._dtCmd('media_player', 'turn_on', e, { state: 'on' }, 10000);
-      else this._dtSvc('media_player', 'toggle', e);
-    } else if (a === 'play') {
+    const e = { entity_id: id };
+    if (a === 'power') this._dtMediaPowerPress(id);
+    else if (a === 'play') {
       const next = st.state === 'playing' ? 'paused' : st.state === 'paused' ? 'playing' : null;
       this._dtCmd('media_player', 'media_play_pause', e, next && { state: next }, 8000);
     } else if (a === 'mute') {
@@ -1399,7 +1474,7 @@ export const DeviceTiles = Base => class extends Base {
       stt.textContent = track ? [track.title, track.who].filter(Boolean).join(' · ')
         : [this._dtMediaLabel(st), on && where].filter(Boolean).join(' · ');
       // only the buttons the player has; play and mute wait for it to be on
-      bPow.hidden = !this._dtMediaHas(st, MP.TURN_ON | MP.TURN_OFF);
+      bPow.hidden = !this._dtMediaPower(id, st);
       bPow.classList.toggle('act', on);
       bPlay.hidden = !this._dtMediaHas(st, MP.PLAY | MP.PAUSE);
       bPlay.disabled = !on;
@@ -1497,7 +1572,7 @@ export const DeviceTiles = Base => class extends Base {
       if (!st) return;
       const a = st.attributes, on = this._dtMediaOn(st), track = this._dtMediaTrack(st);
       if (rc) rc.hass = this._hass;
-      pw.hidden = !this._dtMediaHas(st, MP.TURN_ON | MP.TURN_OFF);
+      pw.hidden = !this._dtMediaPower(id, st);
       pw.classList.toggle('act', on);
       // now playing: artwork (the local copy when Home Assistant has one), title, artist / source / state
       const pic = on && (a.entity_picture_local || a.entity_picture);

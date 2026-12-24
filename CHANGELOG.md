@@ -2,6 +2,38 @@
 
 What comes next: [ROADMAP.md](ROADMAP.md).
 
+## 0.6.0
+
+- **Visual editor: rooms, doors, windows and devices.** In “Edit card” there is now a “Draw the plan” button: it opens a full-screen page where you draw
+  the rooms, with the 3D view beside. Works with mouse, touch and keyboard.
+  - A picture to trace: a photo or a scan of the plan under the drawing. Draw a line along a wall and type its length: the picture takes the right
+    size and is straightened. It stays in the browser: it is not sent anywhere and it does not go in the card.
+  - Draw a rectangle for each room: it snaps to the walls and corners of the others. The walls come by themselves, as in YAML.
+  - The wall between two rooms is one: moving it moves both rooms, with the doors and windows on it.
+  - Sizes in centimetres are always on screen and can be typed: they are the ones you measure inside the room, from wall to wall. For an L-shaped room or a niche, split a wall and drag one half; corners can be freed
+    for slanted walls.
+  - Name, Home Assistant area and floor of each room; copy, delete, undo and redo; a warning when two rooms overlap.
+  - Doors, windows and open passages: tap a wall to put one, drag it along the wall or onto another, drag its ends or type its width and the
+    distance from the corners. They never overlap and never leave the wall.
+  - For a window: its shutter or blind, its open/closed sensor (those of the room's area come first) and “down to the floor”.
+  - Balconies and terraces: a room without walls, with a railing.
+  - Devices: each room lists what it shows, that is the devices of its Home Assistant area; hide the ones you do not want. “Devices in no room”
+    tells which ones the plan is missing, and why.
+  - Lamps, LED strips and climate units: give them a place and drag them on the plan. The 3D view shows the light and the air from there.
+    When a wall moves, a lamp stays inside its room and a climate unit follows its wall.
+  - What the editor does not touch goes back to the YAML exactly as it was.
+- **`area` in `lights`**: `lights: [area, { entity: light.sofa, at: [x, y] }]` gives one lamp its place and leaves the other lights of the area
+  as they are. Before, naming one lamp meant naming them all. Lists without `area` work as before.
+- Weather, power and the other options are still set in the code editor.
+- **Light effects**: the popup of a light, or of a group, has a page with its effects, called as Home Assistant calls them.
+- **Colour wheel**: the light takes the colour under the finger. The wheel was drawn a quarter of a turn away from it.
+- **Real colours**: the brightness bars of the tile and of the popup take the colour of the bulb.
+- **TVs that cannot switch on by themselves** (many Samsung ones): the power button now sends the power key of the remote set in `media_remotes`,
+  following its `keys`, `send` and `power_on`; while the TV wakes a second tap does nothing. Before, the button gave an error. Where nothing can
+  switch a player on, the button is not shown.
+- **The floor area of a room** in its panel is now the one inside the walls: before it was measured from the middle of the walls, a little more.
+- `FloorplanScene.setPlan(model, plan)`: shows another plan on the same canvas.
+
 ## 0.5.3
 Changed
 - **A sharper weather sky.** Clouds are drawn from fractal noise lit from above — bright tops, shaded bellies, a

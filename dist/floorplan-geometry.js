@@ -58,6 +58,42 @@ export function bbox(points) {
   return { x1, y1, x2, y2, w: x2 - x1, h: y2 - y1, cx: (x1 + x2) / 2, cy: (y1 + y2) / 2 };
 }
 
+// ---------------------------------------------------------------- the room as you measure it: from wall to wall
+/** How far a wall comes into the room on each edge of its outline (cm): `half` a wall, 0 where there is none (the free edge of a
+ *  terrace, or a passage as wide as the edge). `walled`: outlines of the rooms with walls; `passages`: openings without a door. */
+export function wallInsets(poly, walled, passages, half) {
+  return poly.map((p, i) => {
+    const q = poly[(i + 1) % poly.length], L = Math.hypot(q[0] - p[0], q[1] - p[1]); if (L < 1e-6) return 0;
+    const d = [(q[0] - p[0]) / L, (q[1] - p[1]) / L], t = c => (c[0] - p[0]) * d[0] + (c[1] - p[1]) * d[1], off = c => Math.abs((c[1] - p[1]) * d[0] - (c[0] - p[0]) * d[1]);
+    const wall = walled.some(o => o === poly || o.some((a, k) => { const b = o[(k + 1) % o.length]; return off(a) < 1.5 && off(b) < 1.5 && Math.min(L, Math.max(t(a), t(b))) - Math.max(0, Math.min(t(a), t(b))) > 1.5; }));
+    if (!wall) return 0;
+    const free = [];
+    for (const o of passages) {
+      const ends = o.from && o.to ? [o.from, o.to] : o.at ? [o.at] : []; if (!ends.length || ends.some(c => off(c) > half * 2)) continue;
+      const u = ends.map(t), w = ends.length > 1 ? 0 : (o.width || 0) / 2; free.push([Math.min(...u) - w, Math.max(...u) + w]);
+    }
+    let at = half + 1; for (const [a, b] of free.sort((x, y) => x[0] - y[0])) if (a <= at) at = Math.max(at, b);
+    return at >= L - half - 1 ? 0 : half;
+  });
+}
+/** The outline moved inwards by `insets[i]` on edge i. */
+export function innerOutline(poly, insets) {
+  const n = poly.length, s = polygonArea(poly) < 0 ? -1 : 1;
+  const line = i => { const p = poly[i], q = poly[(i + 1) % n], L = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1, d = [(q[0] - p[0]) / L, (q[1] - p[1]) / L], m = [-d[1] * s, d[0] * s];
+    return { d, m, p: [p[0] + m[0] * insets[i], p[1] + m[1] * insets[i]] }; };
+  return poly.map((c, i) => {
+    const h = (i - 1 + n) % n, a = line(h), b = line(i), k = a.d[0] * b.d[1] - a.d[1] * b.d[0];
+    if (Math.abs(k) < 1e-3) { const z = Math.max(insets[h], insets[i]); return [c[0] + b.m[0] * z, c[1] + b.m[1] * z]; }        // the wall goes on straight
+    const u = ((b.p[0] - a.p[0]) * b.d[1] - (b.p[1] - a.p[1]) * b.d[0]) / k;
+    return [a.p[0] + a.d[0] * u, a.p[1] + a.d[1] * u];
+  });
+}
+/** The floor of a room of the model, from wall to wall (m²). */
+export function floorArea(model, room) {
+  const ins = wallInsets(room.poly, model.rooms.filter(r => r.walls).map(r => r.poly), model.openings.filter(o => o.type === 'opening').map(o => o.raw), model.options.wall_thickness / 2);
+  return Math.abs(polygonArea(innerOutline(room.poly, ins))) / 10000;
+}
+
 /* A point inside the room for its label: the centroid when it falls inside
  * (convex and most L-shaped rooms), otherwise the middle of the widest
  * horizontal run through the bounding-box centre. */
@@ -161,6 +197,14 @@ function climateSources(r, i) {
     return { entity: c.entity, at: c.at ? [c.at[0], c.at[1]] : null, spread: (c.spread || []).map(String),
       reach: c.reach ?? null, height: c.height ?? null };
   });
+}
+
+/** How the scene draws the air of a climate unit: the rooms it reaches, from where, how far. */
+export function climateAir(rooms, room, c) {
+  const ids = [room.id, ...(c.spread || [])], a = c.at || room.labelAt;
+  // reach: most of the way to the farthest corner of the rooms it blows into
+  const far = Math.max(...rooms.filter(r => ids.includes(r.id)).flatMap(r => r.poly.map(([x, y]) => Math.hypot(x - a[0], y - a[1]))));
+  return { entity: c.entity, rooms: ids, a, radius: c.reach || Math.max(120, far * 0.85), height: c.height ?? null };
 }
 
 /* Validates the user config and returns the normalized model. Throws an Error

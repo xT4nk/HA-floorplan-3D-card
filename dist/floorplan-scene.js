@@ -149,6 +149,23 @@ export class FloorplanScene {
     if (on) { this._last = 0; this.invalidate(); }
   }
 
+  /** Shows another plan on the same canvas (the visual editor, while drawing). The camera stays where the user put
+   *  it; glow, shutters and the other live values start again from their defaults. */
+  setPlan(model, plan) {
+    const v = this._userMoved ? { th: this._theta, ph: this._phi, r: this._radius, t: this._target.clone() } : null;
+    this._free();
+    this._disposables = []; this._tagged = []; this._pickables = [];
+    this._ghosts.clear(); this._spots.clear(); this._airs.clear(); this._airN = 0;
+    this.focused = null; this._fly = null;
+    this.model = model; this.plan = plan;
+    this._build();
+    if (this._w) { this.camera.aspect = this._w / this._h; this.camera.updateProjectionMatrix(); this._applyInset(); }
+    if (v) { this._theta = v.th; this._phi = v.ph; this._radius = v.r; this._target.copy(v.t); }
+    else this._radius = this._homeRadius();
+    this._updateCamera();
+    this.invalidate();
+  }
+
   setSize(w, h) {
     if (!w || !h) return;
     this._w = w; this._h = h;
@@ -412,12 +429,17 @@ export class FloorplanScene {
     return object;
   }
 
-  dispose() {
-    this.setActive(false);
-    this._unbind && this._unbind();
+  /** Frees what a plan put on the graphics card (not the renderer). */
+  _free() {
     for (const d of this._disposables) d.dispose && d.dispose();
     for (const g of this._ghosts.values()) g.dispose();
     if (this.sun && this.sun.shadow && this.sun.shadow.map) this.sun.shadow.map.dispose();
+  }
+
+  dispose() {
+    this.setActive(false);
+    this._unbind && this._unbind();
+    this._free();
     this.renderer.dispose();
     // the browser keeps few WebGL contexts (about 16): give this one back now, not at garbage collection,
     // or editing the card's YAML a few times loses the 3D view
@@ -429,12 +451,14 @@ export class FloorplanScene {
     const { options: O } = this.model;
     const T = THEMES[this.opts.theme] || THEMES.dark;
     const clear = !!this.opts.transparent;     // a sky behind the canvas: no background, a ground that fades out
-    const renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: true, alpha: clear });
-    if (clear) renderer.setClearColor(0x000000, 0);
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-    renderer.shadowMap.enabled = true;
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-    this.renderer = renderer;
+    if (!this.renderer) {                      // setPlan() builds again on the same renderer
+      const renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: true, alpha: clear });
+      if (clear) renderer.setClearColor(0x000000, 0);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      this.renderer = renderer;
+    }
 
     const scene = new THREE.Scene();
     scene.background = clear ? null : new THREE.Color(T.bg);

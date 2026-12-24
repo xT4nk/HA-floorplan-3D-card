@@ -1264,3 +1264,31 @@ test('shopping: the list renews around the field, what is being typed stays', as
   t.querySelectorAll('.fpo-shdel')[1].click();
   assert.deepEqual(h.calls.pop(), ['todo', 'remove_item', { entity_id: 'todo.fpo-shopping', item: 'b2' }]);
 });
+
+test('light popup: effects of a light or a group, sent only to the lights that have them; bars in the real colour', async () => {
+  const el = mount(Floorplan3DCard, { light_groups: [{ name: 'Lamps', entities: ['light.lamp', 'light.living'] }] });
+  const h = panelHass();
+  h.states['light.lamp'].attributes = { supported_color_modes: ['brightness'] };
+  h.states['light.living'].attributes = { brightness: 128, rgb_color: [255, 100, 0], supported_color_modes: ['xy'], supported_features: 4, effect_list: ['off', 'candle', '<b>x</b>'], effect: 'candle' };
+  el.hass = h; el.selectRoom('living'); await tick(); await tick();
+  assert.match(el.shadowRoot.querySelector('#pList .ct.light .cbar i').style.background, /255,100,0/);
+  el.openDevicePopup('light.lamp');
+  const pop = el.shadowRoot.getElementById('fpPop'), fx = pop.querySelectorAll('.lc-fx button');
+  assert.deepEqual(fx.map(b => b.textContent), ['No effect', 'Candle', '<b>x</b>']); assert.equal(pop.querySelectorAll('.lc-fx b').length, 0);
+  assert.deepEqual(fx.map(b => b.classList.contains('act')), [false, true, false]); assert.match(pop.querySelector('.lc-bri .fill').style.background, /255,100,0/);
+  fx[0].onclick(); assert.deepEqual(h.calls.pop(), ['light', 'turn_on', { entity_id: ['light.living'], effect: 'off' }]);
+  assert.equal(pop.querySelector('.lc-fx').style.display, 'none'); pop.querySelector('[data-sel=fx]').onclick(); assert.equal(pop.querySelector('.lc-fx').style.display, '');
+});
+
+const { DEVICE_CSS: DEVICE_STYLE } = await import('../dist/floorplan-devices.js');
+test('colour wheel: the hue sent is the colour drawn under the finger', () => {
+  const css = [...DEVICE_STYLE.matchAll(/\.cwheel\{[^}]*conic-gradient\(from (\d+)deg,([^)]+)\)/g)][0], from = +css[1], stops = css[2].split(',');
+  assert.deepEqual(stops, ['red', '#ff0', '#0f0', '#0ff', '#00f', '#f0f', 'red']);             // hue 0, 60, 120… clockwise, from `from` (0 = top)
+  const el = mount(), h = panelHass(); h.states['light.living'].attributes = { brightness: 128, supported_color_modes: ['hs'], hs_color: [0, 100], friendly_name: 'Living' };
+  el.hass = h; el.openDevicePopup('light.living'); const kn = el.shadowRoot.getElementById('fpPop').querySelector('.kn');
+  for (const hue of [0, 90, 240]) {
+    h.states['light.living'].attributes.hs_color = [hue, 100]; el.hass = { ...h }; const x = parseFloat(kn.style.left) - 50, y = parseFloat(kn.style.top) - 50;
+    const drawn = (Math.atan2(x, -y) * 180 / Math.PI - from + 720) % 360;                        // clockwise from the top, as CSS does
+    assert.ok(Math.abs(drawn - hue) < 0.5, `hue ${hue} is drawn at ${drawn}`);
+  }
+});

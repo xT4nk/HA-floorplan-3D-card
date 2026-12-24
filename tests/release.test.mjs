@@ -14,7 +14,8 @@ test('every internal import is versioned', () => {
   const files = readdirSync(dist).filter(f => f.startsWith('floorplan-') && f.endsWith('.js'));
   let seen = 0;
   for (const f of files) {
-    for (const [, spec] of read(f).matchAll(/(?:import|export)\s[^'"]*?from\s+['"](\.\/[^'"]+)['"]/g)) {
+    // static imports, and import('…') of the parts loaded on demand
+    for (const [, spec] of read(f).matchAll(/(?:(?:import|export)\s[^'"]*?from\s+|import\()['"](\.\/[^'"]+)['"]/g)) {
       seen++;
       const want = spec.startsWith('./three.module.js') ? `./three.module.js?v=r${REVISION}`
         : spec.replace(/\?.*$/, '') + `?v=${VERSION}`;

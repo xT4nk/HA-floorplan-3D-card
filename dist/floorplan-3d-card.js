@@ -8,10 +8,12 @@
  * Files (all in dist/, loaded as ES modules, no build step):
  *   floorplan-3d-card.js   this file: the card, Home Assistant glue, panel
  *   floorplan-geometry.js  config validation, walls derived from rooms (pure)
+ *   floorplan-entities.js  which entities belong to a room (pure)
  *   floorplan-scene.js     Three.js scene, camera, picking, overlays
  *   floorplan-devices.js   device tiles and popups (DeviceTiles mixin, usable by other cards)
  *   floorplan-sky.js       the weather sky behind the plan and the weather facts on screen
  *   floorplan-demo.js      the demo apartment used by the card picker
+ *   floorplan-editor.js    the visual editor (loaded only while editing); floorplan-editor-model.js is its pure part
  *   three.module.js        Three.js r128 (MIT)
  *
  * Extending: subclass Floorplan3DCard and override the hooks marked HOOK
@@ -21,34 +23,17 @@
  * modules after an update (HACS versions only this file's URL). Bump VERSION
  * and every ?v= together; tests/release.test.mjs checks it.
  */
-import { normalizeConfig, buildPlan } from './floorplan-geometry.js?v=0.5.3';
-import { FloorplanScene, THREE } from './floorplan-scene.js?v=0.5.3';
-import { DEMO_PLAN } from './floorplan-demo.js?v=0.5.3';
-import { DeviceTiles, DEVICE_CSS, DEVICE_TEXT } from './floorplan-devices.js?v=0.5.3';
-import { Sky, skyPhase, isNightAt, weatherIcon, WEATHER_CSS, HOME_SVG } from './floorplan-sky.js?v=0.5.3';
+import { normalizeConfig, buildPlan, climateAir, floorArea } from './floorplan-geometry.js?v=0.6.0';
+import { FloorplanScene, THREE } from './floorplan-scene.js?v=0.6.0';
+import { DEMO_PLAN } from './floorplan-demo.js?v=0.6.0';
+import { PANEL_SKIP, DEFAULT_SECTIONS, entityArea, friendly, areaIds, sortIds, glowLights } from './floorplan-entities.js?v=0.6.0';
+import { DeviceTiles, DEVICE_CSS, DEVICE_TEXT } from './floorplan-devices.js?v=0.6.0';
+import { Sky, skyPhase, isNightAt, weatherIcon, WEATHER_CSS, HOME_SVG } from './floorplan-sky.js?v=0.6.0';
 
 export { THREE, FloorplanScene, normalizeConfig, buildPlan, DeviceTiles, DEVICE_CSS, DEVICE_TEXT };
-export const VERSION = '0.5.3';
+export const VERSION = '0.6.0';
 
-/** Area of a registry entry: its own, else its device's (most entities inherit it from the device). */
-const entityArea = (ent, devices) =>
-  (ent && (ent.area_id || (ent.device_id && devices[ent.device_id] ? devices[ent.device_id].area_id : null))) || null;
-
-const DOMAIN_ORDER = ['light', 'climate', 'cover', 'fan', 'media_player', 'switch', 'vacuum', 'lock',
-  'humidifier', 'water_heater', 'sensor', 'binary_sensor', 'camera', 'scene', 'script', 'button'];
-const PANEL_SKIP = new Set(['automation', 'update', 'device_tracker', 'person', 'zone', 'event', 'tts', 'stt',
-  'conversation', 'wake_word', 'assist_satellite', 'image', 'todo', 'calendar', 'notify', 'text', 'select', 'number']);
 const WARM = [255, 179, 92];
-// default room panel: environment sensors as chips, the rest as tiles grouped in sections
-const DEFAULT_SECTIONS = [
-  { name: 'Lights', domains: ['light'] },
-  { name: 'Covers', domains: ['cover'] },
-  { name: 'Climate', domains: ['climate', 'fan', 'humidifier', 'water_heater'] },
-  { name: 'Media', domains: ['media_player'] },
-  { name: 'Vacuum', domains: ['vacuum'] },
-  { name: 'Other', domains: ['switch', 'lock', 'camera', 'scene', 'script', 'button'] },
-  { name: 'Sensors', domains: ['sensor', 'binary_sensor'] },
-];
 const CHIP_CLASSES = { sensor: ['temperature', 'humidity', 'illuminance'],
   binary_sensor: ['motion', 'occupancy', 'door', 'window', 'moisture'] };
 const TILE_FEATURES = {
@@ -279,6 +264,12 @@ export class Floorplan3DCard extends DeviceTiles(HTMLElement) {
   // ------------------------------------------------------------ Lovelace API
   static getStubConfig() {
     return { type: 'custom:floorplan-3d-card', height: '520px', ...JSON.parse(JSON.stringify(DEMO_PLAN)) };
+  }
+
+  /** The visual editor: loaded only when a card is being edited. */
+  static async getConfigElement() {
+    await import('./floorplan-editor.js?v=0.6.0');
+    return document.createElement('floorplan-3d-card-editor');
   }
 
   setConfig(config) {
@@ -534,11 +525,7 @@ export class Floorplan3DCard extends DeviceTiles(HTMLElement) {
       const key = room.id + '|' + c.entity;
       let d = this._climDesc.get(key);
       if (!d) {
-        const rooms = [room.id, ...(c.spread || [])], a = c.at || room.labelAt;
-        // reach: most of the way to the farthest corner of the rooms it blows into
-        const far = Math.max(...this._model.rooms.filter(r => rooms.includes(r.id))
-          .flatMap(r => r.poly.map(([x, y]) => Math.hypot(x - a[0], y - a[1]))));
-        d = { entity: c.entity, rooms, a, radius: c.reach || Math.max(120, far * 0.85), height: c.height ?? null };
+        d = climateAir(this._model.rooms, room, c);
         this._climDesc.set(key, d);
       }
       return d;
@@ -670,19 +657,12 @@ export class Floorplan3DCard extends DeviceTiles(HTMLElement) {
     const key = room.area + '|' + room.exclude.join();
     let c = this._areaCache.get(key);
     if (!c) {
-      const devices = hass.devices || {}, ids = [];
-      for (const [id, ent] of Object.entries(hass.entities)) {
-        if (ex.has(id) || ent.hidden || ent.entity_category) continue;
-        if (entityArea(ent, devices) === room.area) ids.push(id);
-      }
-      c = { ids, out: [], set: new Set() };
+      c = { ids: areaIds(hass, room.area, ex), out: [], set: new Set() };
       this._areaCache.set(key, c);
     }
     const have = c.ids.filter(id => hass.states[id]);
     if (have.length !== c.out.length || have.some(id => !c.set.has(id))) {   // sorted again only when the set changes
-      const rank = id => { const i = DOMAIN_ORDER.indexOf(id.split('.')[0]); return i < 0 ? 99 : i; };
-      have.sort((a, b) => rank(a) - rank(b) || friendly(hass, a).localeCompare(friendly(hass, b)));
-      c.out = have; c.set = new Set(have);
+      c.out = sortIds(hass, have); c.set = new Set(have);
     }
     return c.out.slice();
   }
@@ -726,7 +706,7 @@ export class Floorplan3DCard extends DeviceTiles(HTMLElement) {
     const hass = this._hass;
     const area = this.areaEntities(room);
     const placed = new Set(room.spots.map(sp => sp.entity));   // lights with a place make their own halo
-    const lights = (room.lights || area.filter(id => id.startsWith('light.'))).filter(id => !placed.has(id));
+    const lights = glowLights(room.lights, placed, area);
     let n = 0, sum = 0, color = null;
     for (const id of lights) {
       const s = hass.states[id];
@@ -917,10 +897,9 @@ export class Floorplan3DCard extends DeviceTiles(HTMLElement) {
       ? { name: a.friendly_name || id, sub: '', sev: null, label: a.friendly_name || id } : null;
   }
 
-  /** HOOK: second line of the panel header. Default: "16.6 m² · 21.4° · 48%". Return '' to hide it. */
+  /** HOOK: second line of the panel header (the floor from wall to wall). Default: "16.6 m² · 21.4° · 48%". Return '' to hide it. */
   getRoomMeta(room, state) {
-    const m2 = Math.abs(polyArea(room.poly)) / 10000;
-    return [`${m2.toFixed(1)} m²`, state && state.sub].filter(Boolean).join(' · ');
+    return [`${floorArea(this._model, room).toFixed(1)} m²`, state && state.sub].filter(Boolean).join(' · ');
   }
 
   // ------------------------------------------------------------ overview (power / shopping / active) — 0.5.0
@@ -1394,10 +1373,6 @@ export class Floorplan3DCard extends DeviceTiles(HTMLElement) {
 Object.assign(Floorplan3DCard, { THREE, FloorplanScene, normalizeConfig, buildPlan, VERSION, DeviceTiles, DEVICE_CSS, DEVICE_TEXT });
 
 // ------------------------------------------------------------ small helpers
-function friendly(hass, id) {
-  const s = hass.states[id];
-  return (s && s.attributes.friendly_name) || id;
-}
 /** State as Home Assistant shows it (translated, with unit); raw state + unit outside HA. */
 function formatState(hass, s) {
   try { if (hass.formatEntityState) return hass.formatEntityState(s); } catch (e) { /* raw below */ }
@@ -1412,11 +1387,6 @@ function num(s) {
   if (!s) return null;
   const v = parseFloat(s.state);
   return Number.isFinite(v) ? v : null;
-}
-function polyArea(p) {
-  let s = 0;
-  for (let i = 0; i < p.length; i++) { const a = p[i], b = p[(i + 1) % p.length]; s += a[0] * b[1] - b[0] * a[1]; }
-  return s / 2;
 }
 /** 0 = open … 1 = closed, from a cover state; null when unknown. */
 export function coverClosed(s) {
